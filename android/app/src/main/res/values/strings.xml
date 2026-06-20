@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Production web OAuth client (GOOGLE_WEB_CLIENT_ID / backend GOOGLE_CLIENT_ID). -->
+    <string name="default_web_client_id">904800548270-a6hp1o11rfv9idnm6lb6eo7l68c4eqct.apps.googleusercontent.com</string>
+</resources>

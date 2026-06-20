@@ -1,0 +1,53 @@
+name: ens_owner_app
+description: ENS Menu Owner mobile app — Phase 1 (owner API only)
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  dio: ^5.9.2
+  flutter_riverpod: ^3.3.2
+  go_router: ^17.3.0
+  flutter_secure_storage: ^10.3.1
+  shared_preferences: ^2.5.5
+  image_picker: ^1.2.2
+  url_launcher: ^6.3.2
+  intl: ^0.20.2
+  google_fonts: ^6.2.1
+  flutter_svg: ^2.0.17
+  qr_flutter: ^4.1.0
+  share_plus: ^12.0.1
+  path_provider: ^2.1.6
+  webview_flutter: ^4.13.0
+  webview_flutter_android: ^4.13.0
+  intl_phone_field: ^3.2.0
+  google_sign_in: ^7.2.0
+  google_api_availability: ^5.0.1
+  firebase_core: ^4.11.0
+  firebase_analytics: ^12.4.3
+  firebase_crashlytics: ^5.2.4
+  firebase_messaging: ^16.4.0
+  flutter_local_notifications: ^22.0.1
+  permission_handler: ^12.0.3
+  uuid: ^4.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/branding/ensmenu_icon.svg
+    - assets/contact/contact_page_en.json
+    - assets/contact/contact_page_ar.json

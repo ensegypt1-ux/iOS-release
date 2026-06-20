@@ -1,0 +1,50 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="128" y1="80" x2="896" y2="944" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8B5CF6"/>
+      <stop offset="0.55" stop-color="#6D28D9"/>
+      <stop offset="1" stop-color="#4C1D95"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="292" y1="156" x2="732" y2="596" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EDE9FE"/>
+    </linearGradient>
+    <filter id="shadow" x="120" y="80" width="784" height="864" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="22" stdDeviation="28" flood-color="#2E1065" flood-opacity="0.35"/>
+    </filter>
+    <filter id="soft" x="220" y="110" width="584" height="584" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#3B0764" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <circle cx="512" cy="448" r="330" fill="#FFFFFF" opacity="0.08"/>
+  <circle cx="814" cy="162" r="132" fill="#FFFFFF" opacity="0.10"/>
+  <circle cx="188" cy="860" r="168" fill="#FFFFFF" opacity="0.07"/>
+
+  <g filter="url(#soft)">
+    <path d="M512 128L741.6 260.5V525.5L512 658L282.4 525.5V260.5L512 128Z" fill="url(#mark)"/>
+    <path d="M512 166L708.7 279.5V506.5L512 620L315.3 506.5V279.5L512 166Z" fill="#6D28D9" opacity="0.10"/>
+  </g>
+
+  <!-- ENSMenu geometric menu mark -->
+  <g fill="#6D28D9">
+    <rect x="376" y="282" width="100" height="100" rx="24"/>
+    <rect x="548" y="282" width="100" height="100" rx="24"/>
+    <rect x="376" y="454" width="100" height="100" rx="24"/>
+    <rect x="548" y="454" width="100" height="100" rx="24"/>
+  </g>
+  <g fill="#4C1D95">
+    <rect x="408" y="314" width="36" height="36" rx="10"/>
+    <rect x="580" y="314" width="36" height="36" rx="10"/>
+    <rect x="408" y="486" width="36" height="36" rx="10"/>
+    <rect x="580" y="486" width="36" height="36" rx="10"/>
+  </g>
+  <path d="M512 318C542 318 566 342 566 372C566 402 542 426 512 426C482 426 458 402 458 372C458 342 482 318 512 318Z" fill="#FFFFFF"/>
+  <path d="M512 342C528.6 342 542 355.4 542 372C542 388.6 528.6 402 512 402C495.4 402 482 388.6 482 372C482 355.4 495.4 342 512 342Z" fill="#7C3AED"/>
+  <rect x="494" y="426" width="36" height="96" rx="18" fill="#FFFFFF"/>
+
+  <text x="512" y="776" text-anchor="middle" font-family="Montserrat, Poppins, Arial, sans-serif" font-size="92" font-weight="800" letter-spacing="2" fill="#FFFFFF">ENSMENU</text>
+  <text x="512" y="842" text-anchor="middle" font-family="Montserrat, Poppins, Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="6" fill="#EDE9FE">OWNER</text>
+  <text x="512" y="906" text-anchor="middle" direction="rtl" unicode-bidi="bidi-override" font-family="Tajawal, Cairo, Arial, sans-serif" font-size="44" font-weight="700" fill="#FFFFFF">مش مجرد منيو</text>
+</svg>

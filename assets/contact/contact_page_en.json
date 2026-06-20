@@ -1,0 +1,43 @@
+{
+  "title": "Contact Us",
+  "eyebrow": "Support center",
+  "titleBefore": "Let's",
+  "titleHighlight": "Connect",
+  "description": "Whether you run a restaurant, café, or hotel — our team helps you launch smart menus and ordering fast.",
+  "supportNote": "We reply as quickly as possible by phone or WhatsApp.",
+  "whatsappLabel": "WhatsApp support",
+  "whatsappDescription": "Fast replies, menu setup help, and direct support from the ENSmenu team.",
+  "detailsTitle": "Contact information",
+  "socialTitle": "Follow us on social media",
+  "whatsappCta": "Message us on WhatsApp",
+  "whatsappResponseTime": "Average response time: under 5 minutes",
+  "labels": {
+    "phoneUae": "United Arab Emirates",
+    "phoneEgypt": "Egypt",
+    "email": "Email",
+    "address": "Location",
+    "location": "Our location"
+  },
+  "phoneTags": {
+    "sales": "Sales",
+    "support": "Support",
+    "techSupport": "Technical Support",
+    "whatsappLine": "WhatsApp"
+  },
+  "linaWhatsapp": {
+    "name": "Lina AI",
+    "subtitle": "Coming soon on WhatsApp",
+    "badge": "Soon",
+    "aiBadge": "AI"
+  },
+  "actions": {
+    "call": "Call",
+    "whatsapp": "WhatsApp",
+    "email": "Send email",
+    "visit": "Visit page",
+    "openInGoogleMaps": "Open in Google Maps"
+  },
+  "footerLocation": "Egypt",
+  "locationDescription": "ENSmenu headquarters — serving restaurants across Egypt & the UAE.",
+  "mapsTapHint": "Tap to get directions"
+}

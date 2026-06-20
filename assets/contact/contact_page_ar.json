@@ -1,0 +1,43 @@
+{
+  "title": "تواصل معنا",
+  "eyebrow": "مركز الدعم",
+  "titleBefore": "تواصل",
+  "titleHighlight": "معنا",
+  "description": "سواء كنت تدير مطعماً أو كافيه أو فندق — فريقنا يساعدك على إطلاق المنيو والطلبات الذكية بسرعة.",
+  "supportNote": "نرد على استفساراتك بأسرع وقت عبر الهاتف أو واتساب.",
+  "whatsappLabel": "دعم واتساب",
+  "whatsappDescription": "رد سريع على استفساراتك، مساعدة في إعداد المنيو، والدعم الفني من فريق ENSmenu.",
+  "detailsTitle": "معلومات التواصل",
+  "socialTitle": "تابعنا على وسائل التواصل",
+  "whatsappCta": "راسلنا على واتساب",
+  "whatsappResponseTime": "متوسط وقت الرد: أقل من 5 دقائق",
+  "labels": {
+    "phoneUae": "الإمارات العربية المتحدة",
+    "phoneEgypt": "مصر",
+    "email": "البريد الإلكتروني",
+    "address": "الموقع",
+    "location": "موقعنا"
+  },
+  "phoneTags": {
+    "sales": "المبيعات",
+    "support": "الدعم",
+    "techSupport": "الدعم الفني",
+    "whatsappLine": "واتساب"
+  },
+  "linaWhatsapp": {
+    "name": "لينا الذكية",
+    "subtitle": "قريبًا على واتساب",
+    "badge": "قريبًا",
+    "aiBadge": "AI"
+  },
+  "actions": {
+    "call": "اتصال",
+    "whatsapp": "واتساب",
+    "email": "إرسال بريد",
+    "visit": "زيارة الصفحة",
+    "openInGoogleMaps": "فتح في خرائط Google"
+  },
+  "footerLocation": "مصر",
+  "locationDescription": "مقر ENSmenu — نخدم المطاعم في مصر والإمارات.",
+  "mapsTapHint": "اضغط للحصول على الاتجاهات"
+}

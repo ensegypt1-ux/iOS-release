@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "15071644341",
+    "project_id": "ensmenu-owner",
+    "storage_bucket": "ensmenu-owner.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:15071644341:android:f0b05160d14e0968d98cfc",
+        "android_client_info": {
+          "package_name": "com.ensmenu.ens_owner_app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "904800548270-a6hp1o11rfv9idnm6lb6eo7l68c4eqct.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjRGFhkVaCE1fcOs5qpqXgjxY98wdoOkY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "904800548270-a6hp1o11rfv9idnm6lb6eo7l68c4eqct.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
