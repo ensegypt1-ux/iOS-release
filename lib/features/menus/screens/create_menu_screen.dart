@@ -10,10 +10,13 @@ import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/live_form_validation.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../shared/widgets/photo_picker_tile.dart';
 import '../../../theme/app_theme.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../data/import_currency_utils.dart';
+import '../widgets/menu_currency_dropdown.dart';
 
 class CreateMenuScreen extends ConsumerStatefulWidget {
   const CreateMenuScreen({super.key});
@@ -29,7 +32,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   final _descriptionEn = TextEditingController();
   final _descriptionAr = TextEditingController();
   final _slug = TextEditingController();
-  String _currency = 'EGP';
+  String _currency = kDefaultMenuCurrency;
   String? _logoPath;
   bool _slugChecking = false;
   bool? _slugAvailable;
@@ -100,15 +103,11 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   Future<void> _submit() async {
     final s = AppStrings(ref.read(localeProvider));
     if (_logoPath == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('logoRequired'))),
-      );
+      EnsmenuNotification.warning(context, s.t('logoRequired'));
       return;
     }
     if (_slugAvailable == false) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('slugTaken'))),
-      );
+      EnsmenuNotification.warning(context, s.t('slugTaken'));
       return;
     }
     if (!_formKey.currentState!.validate()) return;
@@ -135,9 +134,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       if (mounted) context.pop();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -260,16 +257,11 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  DropdownButtonFormField<String>(
-                    initialValue: _currency,
-                    decoration: InputDecoration(labelText: s.t('currency')),
-                    items: const [
-                      DropdownMenuItem(value: 'EGP', child: Text('EGP')),
-                      DropdownMenuItem(value: 'SAR', child: Text('SAR')),
-                      DropdownMenuItem(value: 'AED', child: Text('AED')),
-                      DropdownMenuItem(value: 'USD', child: Text('USD')),
-                    ],
-                    onChanged: (v) => setState(() => _currency = v ?? 'EGP'),
+                  MenuCurrencyDropdown(
+                    value: _currency,
+                    locale: locale,
+                    labelText: s.t('currency'),
+                    onChanged: (v) => setState(() => _currency = v),
                   ),
                 ],
               ),

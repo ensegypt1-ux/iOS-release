@@ -41,8 +41,8 @@ List<ExpandedSaveItem> expandItemForSave(ImportReviewItem item) {
       final label = variant.labelAr?.isNotEmpty == true
           ? variant.labelAr!
           : (variant.labelEn?.isNotEmpty == true
-              ? variant.labelEn!
-              : variant.label);
+                ? variant.labelEn!
+                : variant.label);
       return ExpandedSaveItem(
         refId: variant.id,
         sourceItemRefId: item.id,
@@ -114,11 +114,7 @@ bool itemHasMissingPrice(ImportReviewItem item) {
 }
 
 ImportReviewVariant createEmptyVariant(String itemId, int index) {
-  return ImportReviewVariant(
-    id: '$itemId-v-$index',
-    label: '',
-    price: null,
-  );
+  return ImportReviewVariant(id: '$itemId-v-$index', label: '', price: null);
 }
 
 ImportReviewItem createEmptyItem(String categoryId, int index) {

@@ -9,7 +9,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../storage/device_id_storage.dart';
 import '../routing/navigator_keys.dart';
 import '../../features/notifications/data/push_notifications_repository.dart';
 import 'notification_navigation.dart';
@@ -17,33 +16,40 @@ import 'notification_navigation.dart';
 const _androidChannelId = 'ensmenu_owner_notifications';
 const _androidChannelName = 'ENSMenu Owner Notifications';
 
+/// Called for every owner push the app sees while it can run Dart code.
+/// [fromTap] separates tray interaction from foreground receipt.
+typedef PushDataHandler = void Function(
+  Map<String, dynamic> data, {
+  required bool fromTap,
+});
+
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
 }
 
 class FirebaseMessagingService {
-  FirebaseMessagingService({
-    required this._repository,
-    required this._deviceIdStorage,
-  });
+  FirebaseMessagingService({required this._repository});
 
   final PushNotificationsRepository _repository;
-  final DeviceIdStorage _deviceIdStorage;
   final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
   String? _lastRegisteredToken;
-  bool _deviceRegisteredWithGateway = false;
-  bool _subscribedToOwnersTopic = false;
-  bool _topicSubscribeScheduled = false;
+  bool _registrationPending = false;
+  int _registrationAttempt = 0;
+  Timer? _registrationRetryTimer;
 
-  static const _ownersTopic = 'owners';
-  static const _topicSubscribeInitialDelay = Duration(seconds: 15);
-  static const _topicSubscribeRetryDelay = Duration(seconds: 10);
-  static const _topicSubscribeMaxAttempts = 3;
+  /// Set by the realtime layer so notifications can refresh order data.
+  PushDataHandler? onPushData;
+
+  static const _registrationRetryDelays = <Duration>[
+    Duration(seconds: 5),
+    Duration(seconds: 20),
+    Duration(seconds: 60),
+  ];
 
   Future<void> initialize() async {
     if (_initialized || kIsWeb || !FirebaseBootstrapCompat.isInitialized) {
@@ -68,6 +74,7 @@ class FirebaseMessagingService {
 
     final initial = await _messaging.getInitialMessage();
     if (initial != null) {
+      _notifyPushData(initial.data, fromTap: true);
       _schedulePushNavigation(initial.data);
     }
 
@@ -137,105 +144,107 @@ class FirebaseMessagingService {
     return true;
   }
 
+  /// Registers the device token with Express (`Users.fcmToken`) through the
+  /// gateway. Safe to call repeatedly: the same token is posted only once.
+  ///
+  /// Token retrieval intentionally does not wait for notification permission —
+  /// on Android 13+ a token exists before the user answers the prompt, and the
+  /// backend must be able to target the device as soon as permission lands.
   Future<void> syncRegistrationForAuthenticatedUser() async {
     if (!_initialized) return;
 
+    _registrationRetryTimer?.cancel();
+    _registrationRetryTimer = null;
+
     try {
       final token = await _messaging.getToken();
-      if (token == null || token.isEmpty) return;
-
-      if (token != _lastRegisteredToken) {
-        final deviceId = await _deviceIdStorage.getOrCreateDeviceId();
-        await _repository.registerDevice(
-          deviceId: deviceId,
-          platform: Platform.isIOS ? 'ios' : 'android',
-          fcmToken: token,
-        );
-        _lastRegisteredToken = token;
-        _deviceRegisteredWithGateway = true;
-      }
-    } catch (_) {
-      // Non-blocking: registration retries on next sync.
-    }
-
-    _scheduleOwnersTopicSubscription();
-  }
-
-  void _scheduleOwnersTopicSubscription() {
-    if (_subscribedToOwnersTopic || _topicSubscribeScheduled) return;
-    _topicSubscribeScheduled = true;
-    unawaited(_subscribeToOwnersTopicWithRetry());
-  }
-
-  Future<void> _subscribeToOwnersTopicWithRetry() async {
-    await Future<void>.delayed(_topicSubscribeInitialDelay);
-
-    for (var attempt = 1; attempt <= _topicSubscribeMaxAttempts; attempt++) {
-      if (_subscribedToOwnersTopic) return;
-
-      try {
-        await _messaging.subscribeToTopic(_ownersTopic);
-        _subscribedToOwnersTopic = true;
+      if (token == null || token.isEmpty) {
+        // iOS may not have an APNs token yet; retry on resume or rotation.
+        _registrationPending = true;
+        _scheduleRegistrationRetry();
         return;
-      } on FirebaseException {
-        // Retry below.
-      } catch (_) {
-        // Retry below.
       }
 
-      if (attempt < _topicSubscribeMaxAttempts) {
-        await Future<void>.delayed(_topicSubscribeRetryDelay);
+      if (token == _lastRegisteredToken) {
+        _registrationPending = false;
+        return;
       }
+
+      await _repository.registerFcmToken(fcmToken: token);
+      _lastRegisteredToken = token;
+      _registrationPending = false;
+      _registrationAttempt = 0;
+    } catch (_) {
+      _registrationPending = true;
+      _scheduleRegistrationRetry();
     }
-
-    _topicSubscribeScheduled = false;
   }
 
-  Future<void> unregisterCurrentDevice() async {
-    if (!_initialized) return;
+  void _scheduleRegistrationRetry() {
+    if (_registrationAttempt >= _registrationRetryDelays.length) return;
+    final delay = _registrationRetryDelays[_registrationAttempt];
+    _registrationAttempt++;
+    _registrationRetryTimer?.cancel();
+    _registrationRetryTimer = Timer(delay, () {
+      unawaited(syncRegistrationForAuthenticatedUser());
+    });
+  }
 
-    final shouldDeactivateOnGateway = _deviceRegisteredWithGateway;
+  /// Retries a failed registration when the app returns to the foreground.
+  Future<void> retryRegistrationIfPending() async {
+    if (!_registrationPending) return;
+    _registrationAttempt = 0;
+    await syncRegistrationForAuthenticatedUser();
+  }
+
+  /// Logout cleanup. Express exposes no token-removal endpoint, so the only
+  /// way to stop delivery for the previous account is to drop the device token
+  /// locally; the backend prunes it on the next failed send.
+  Future<void> unregisterCurrentDevice() async {
+    _registrationRetryTimer?.cancel();
+    _registrationRetryTimer = null;
+    _registrationPending = false;
+    _registrationAttempt = 0;
+
+    final hadToken = _lastRegisteredToken != null;
+    _lastRegisteredToken = null;
+
+    if (!_initialized || !hadToken) return;
 
     try {
-      if (_subscribedToOwnersTopic) {
-        try {
-          await _messaging.unsubscribeFromTopic(_ownersTopic);
-          _subscribedToOwnersTopic = false;
-        } on FirebaseException {
-          // Non-blocking: logout continues.
-        }
-      }
-      _topicSubscribeScheduled = false;
-
-      if (shouldDeactivateOnGateway) {
-        final deviceId = await _deviceIdStorage.getOrCreateDeviceId();
-        await _repository.unregisterDevice(deviceId: deviceId);
-      }
-
-      _lastRegisteredToken = null;
-      _deviceRegisteredWithGateway = false;
-
-      if (shouldDeactivateOnGateway) {
-        await _messaging.deleteToken();
-      }
+      await _messaging.deleteToken();
     } catch (_) {
-      _lastRegisteredToken = null;
-      _deviceRegisteredWithGateway = false;
+      // Non-blocking: logout must continue.
     }
   }
 
   Future<void> _onTokenRefresh(String token) async {
-    if (!_deviceRegisteredWithGateway) return;
+    if (_lastRegisteredToken == null && !_registrationPending) {
+      // No authenticated registration to rotate.
+      return;
+    }
     _lastRegisteredToken = null;
+    _registrationAttempt = 0;
     await syncRegistrationForAuthenticatedUser();
   }
 
   Future<void> _onForegroundMessage(RemoteMessage message) async {
+    _notifyPushData(message.data, fromTap: false);
+
     if (!await _hasNotificationPermission()) {
       return;
     }
 
     await _showLocalNotificationFromMessage(message);
+  }
+
+  void _notifyPushData(Map<String, dynamic> data, {required bool fromTap}) {
+    if (data.isEmpty) return;
+    try {
+      onPushData?.call(data, fromTap: fromTap);
+    } catch (_) {
+      // Never let refresh wiring break notification handling.
+    }
   }
 
   Future<void> _showLocalNotificationFromMessage(RemoteMessage message) async {
@@ -286,7 +295,9 @@ class FirebaseMessagingService {
     try {
       final decoded = jsonDecode(payload);
       if (decoded is Map) {
-        _schedulePushNavigation(Map<String, dynamic>.from(decoded));
+        final data = Map<String, dynamic>.from(decoded);
+        _notifyPushData(data, fromTap: true);
+        _schedulePushNavigation(data);
         return;
       }
     } catch (_) {
@@ -297,7 +308,14 @@ class FirebaseMessagingService {
   }
 
   void _handleMessageOpened(RemoteMessage message) {
+    _notifyPushData(message.data, fromTap: true);
     _schedulePushNavigation(message.data);
+  }
+
+  void dispose() {
+    _registrationRetryTimer?.cancel();
+    _registrationRetryTimer = null;
+    onPushData = null;
   }
 
   void _schedulePushNavigation(Map<String, dynamic> data, {int attempt = 0}) {

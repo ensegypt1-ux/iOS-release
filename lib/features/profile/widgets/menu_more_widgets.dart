@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/utils/resolve_asset_url.dart';
 import '../../../shared/widgets/ens_network_image.dart';
 import '../../../theme/app_theme.dart';
 
@@ -43,8 +42,10 @@ class MoreAccountCard extends StatelessWidget {
               height: 40,
               child: avatarUrl != null && avatarUrl!.trim().isNotEmpty
                   ? EnsNetworkImage(
-                      imageUrl: resolveAssetUrl(avatarUrl),
+                      imageUrl: avatarUrl,
                       fit: BoxFit.cover,
+                      width: 40,
+                      height: 40,
                       placeholder: _AvatarFallback(initial: initial),
                     )
                   : _AvatarFallback(initial: initial),
@@ -277,7 +278,6 @@ class MoreRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
     final iconColor = locked
         ? AppColors.textSubtle
         : AppColors.textSecondary;
@@ -308,9 +308,7 @@ class MoreRow extends StatelessWidget {
                 const SizedBox(width: 6),
               ],
               Icon(
-                isRtl
-                    ? Icons.chevron_left_rounded
-                    : Icons.chevron_right_rounded,
+                Icons.chevron_right_rounded,
                 size: 18,
                 color: AppColors.textSubtle.withValues(
                   alpha: locked ? 0.5 : 0.85,

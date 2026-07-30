@@ -53,11 +53,11 @@ class AuthFormField extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-                height: 1.2,
-              ),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+            height: 1.2,
+          ),
         ),
         const SizedBox(height: 5),
         TextFormField(
@@ -75,11 +75,11 @@ class AuthFormField extends StatelessWidget {
           onChanged: onChanged,
           validator: validator,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-                height: 1.25,
-              ),
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+            height: 1.25,
+          ),
           decoration: InputDecoration(
             hintText: hint,
             prefixIcon: prefixIcon,
@@ -92,10 +92,10 @@ class AuthFormField extends StatelessWidget {
               vertical: 9,
             ),
             hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textSubtle.withValues(alpha: 0.65),
-                ),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: AppColors.textSubtle.withValues(alpha: 0.65),
+            ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(_fieldRadius),
               borderSide: const BorderSide(color: AppColors.border, width: 1),
@@ -182,11 +182,7 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
 }
 
 class AuthFormSection extends StatelessWidget {
-  const AuthFormSection({
-    super.key,
-    this.title,
-    required this.children,
-  });
+  const AuthFormSection({super.key, this.title, required this.children});
 
   final String? title;
   final List<Widget> children;
@@ -200,11 +196,11 @@ class AuthFormSection extends StatelessWidget {
           Text(
             title!.toUpperCase(),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.7,
-                  color: AppColors.accentPurple.withValues(alpha: 0.85),
-                ),
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+              color: AppColors.accentPurple.withValues(alpha: 0.85),
+            ),
           ),
           const SizedBox(height: 10),
         ],

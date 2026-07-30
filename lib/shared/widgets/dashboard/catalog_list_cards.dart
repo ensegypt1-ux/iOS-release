@@ -88,9 +88,7 @@ class CategoryListCard extends StatelessWidget {
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
+                                style: Theme.of(context).textTheme.titleSmall
                                     ?.copyWith(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -108,8 +106,9 @@ class CategoryListCard extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.accentPurple
-                                      .withValues(alpha: 0.12),
+                                  color: AppColors.accentPurple.withValues(
+                                    alpha: 0.12,
+                                  ),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
@@ -248,9 +247,7 @@ class ItemListCard extends StatelessWidget {
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
+                                style: Theme.of(context).textTheme.titleSmall
                                     ?.copyWith(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -268,8 +265,9 @@ class ItemListCard extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.accentPurple
-                                      .withValues(alpha: 0.12),
+                                  color: AppColors.accentPurple.withValues(
+                                    alpha: 0.12,
+                                  ),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
@@ -284,97 +282,103 @@ class ItemListCard extends StatelessWidget {
                             ],
                           ],
                         ),
-                      if (categoryName != null && categoryName!.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          categoryName!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary,
-                                  ),
-                        ),
-                      ],
-                      if (optionsLabel != null && optionsLabel!.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          optionsLabel!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontSize: 10,
-                                    color: AppColors.textSubtle,
-                                  ),
-                        ),
-                      ],
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
+                        if (categoryName != null &&
+                            categoryName!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
                           Text(
-                            priceLabel,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
+                            categoryName!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.accentPurple,
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
                                 ),
                           ),
-                          if (originalPriceLabel != null) ...[
-                            const SizedBox(width: 4),
-                            Text(
-                              originalPriceLabel!,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    fontSize: 10,
-                                    decoration: TextDecoration.lineThrough,
-                                    color: AppColors.textSubtle,
-                                  ),
-                            ),
-                          ],
-                          if (discountPercent != null && discountPercent! > 0) ...[
-                            const SizedBox(width: 4),
-                            Text(
-                              '-$discountPercent%',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.error,
-                              ),
-                            ),
-                          ],
-                          const Spacer(),
-                          CatalogStatusPill(
-                            label: statusLabel,
-                            isActive: isAvailable,
+                        ],
+                        if (optionsLabel != null &&
+                            optionsLabel!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            optionsLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  fontSize: 10,
+                                  color: AppColors.textSubtle,
+                                ),
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                priceLabel,
+                                softWrap: true,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.accentPurple,
+                                    ),
+                              ),
+                            ),
+                            if (originalPriceLabel != null) ...[
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  originalPriceLabel!,
+                                  softWrap: true,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        fontSize: 10,
+                                        decoration: TextDecoration.lineThrough,
+                                        color: AppColors.textSubtle,
+                                      ),
+                                ),
+                              ),
+                            ],
+                            if (discountPercent != null &&
+                                discountPercent! > 0) ...[
+                              const SizedBox(width: 4),
+                              Text(
+                                '-$discountPercent%',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.error,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            CatalogStatusPill(
+                              label: statusLabel,
+                              isActive: isAvailable,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                CatalogIconButton(
-                  icon: Icons.edit_outlined,
-                  onPressed: onEdit,
-                ),
-                const SizedBox(width: 4),
-                CatalogIconButton(
-                  icon: Icons.delete_outline_rounded,
-                  onPressed: onDelete,
-                  destructive: true,
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  CatalogIconButton(
+                    icon: Icons.edit_outlined,
+                    onPressed: onEdit,
+                  ),
+                  const SizedBox(width: 4),
+                  CatalogIconButton(
+                    icon: Icons.delete_outline_rounded,
+                    onPressed: onDelete,
+                    destructive: true,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -403,6 +407,8 @@ class CatalogThumbnail extends StatelessWidget {
             ? EnsNetworkImage(
                 imageUrl: imageUrl,
                 fit: BoxFit.cover,
+                width: size,
+                height: size,
                 placeholder: _EmptyThumbnail(icon: emptyIcon),
               )
             : _EmptyThumbnail(icon: emptyIcon),
@@ -420,9 +426,7 @@ class _EmptyThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: AppColors.pageBackground,
-      child: Center(
-        child: Icon(icon, size: 18, color: AppColors.textSubtle),
-      ),
+      child: Center(child: Icon(icon, size: 18, color: AppColors.textSubtle)),
     );
   }
 }

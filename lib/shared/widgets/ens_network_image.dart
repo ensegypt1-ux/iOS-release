@@ -1,9 +1,14 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/images/ens_image_cache_manager.dart';
 import '../../core/utils/resolve_asset_url.dart';
 import '../../theme/app_theme.dart';
 
-/// Cached-style network image with resolved upload URLs and clean placeholders.
+/// Persistent disk-cached network image for public Owner assets.
+///
+/// Resolves the URL once via [resolveAssetUrl]; that absolute URL is the
+/// cache key (no timestamps, locale, or auth).
 class EnsNetworkImage extends StatelessWidget {
   const EnsNetworkImage({
     super.key,
@@ -12,6 +17,10 @@ class EnsNetworkImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.placeholder,
     this.borderRadius,
+    this.width,
+    this.height,
+    this.memCacheWidth,
+    this.memCacheHeight,
   });
 
   final String? imageUrl;
@@ -19,51 +28,104 @@ class EnsNetworkImage extends StatelessWidget {
   final BoxFit fit;
   final Widget? placeholder;
   final BorderRadius? borderRadius;
+  final double? width;
+  final double? height;
+
+  /// Optional explicit decode caps (device pixels). When null, derived from
+  /// layout constraints × device pixel ratio.
+  final int? memCacheWidth;
+  final int? memCacheHeight;
+
+  static const int _maxDecodePx = 2048;
 
   @override
   Widget build(BuildContext context) {
     final resolved = resolveAssetUrl(imageUrl, logoFallback: logoFallback);
     final fallback = placeholder ?? _defaultPlaceholder(context);
 
-    Widget child;
     if (resolved == null || resolved.isEmpty) {
-      child = fallback;
-    } else {
-      child = Image.network(
-        resolved,
-        fit: fit,
-        gaplessPlayback: true,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: AppColors.pageBackground),
-              Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.accentPurple.withValues(alpha: 0.7),
-                    value: progress.expectedTotalBytes != null
-                        ? progress.cumulativeBytesLoaded /
-                            progress.expectedTotalBytes!
-                        : null,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-        errorBuilder: (_, error, _) => fallback,
-      );
+      return _wrap(fallback);
     }
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final memW =
+            memCacheWidth ??
+            _decodePx(
+              explicit: width,
+              constraint: constraints.maxWidth,
+              dpr: dpr,
+            );
+        final memH =
+            memCacheHeight ??
+            _decodePx(
+              explicit: height,
+              constraint: constraints.maxHeight,
+              dpr: dpr,
+            );
+
+        final child = CachedNetworkImage(
+          imageUrl: resolved,
+          cacheKey: resolved,
+          cacheManager: EnsImageCacheManager.instance,
+          fit: fit,
+          width: width,
+          height: height,
+          memCacheWidth: memW,
+          memCacheHeight: memH,
+          fadeInDuration: Duration.zero,
+          fadeOutDuration: Duration.zero,
+          placeholder: (context, url) => _loadingPlaceholder(),
+          errorWidget: (context, url, error) => fallback,
+        );
+
+        return _wrap(child);
+      },
+    );
+  }
+
+  Widget _wrap(Widget child) {
     if (borderRadius != null) {
       return ClipRRect(borderRadius: borderRadius!, child: child);
     }
     return child;
+  }
+
+  static int? _decodePx({
+    required double? explicit,
+    required double constraint,
+    required double dpr,
+  }) {
+    double? logical;
+    if (explicit != null && explicit.isFinite && explicit > 0) {
+      logical = explicit;
+    } else if (constraint.isFinite && constraint > 0) {
+      logical = constraint;
+    }
+    if (logical == null) return null;
+    final px = (logical * dpr).round();
+    if (px <= 0) return null;
+    return px.clamp(1, _maxDecodePx);
+  }
+
+  Widget _loadingPlaceholder() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: AppColors.pageBackground),
+        Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.accentPurple.withValues(alpha: 0.7),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _defaultPlaceholder(BuildContext context) {

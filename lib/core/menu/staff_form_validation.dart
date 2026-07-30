@@ -13,6 +13,7 @@ class StaffFormValidationMessages {
     required this.passwordMismatch,
     required this.confirmWithoutPassword,
     required this.confirmRequired,
+    required this.menuIdsRequired,
   });
 
   final String nameRequired;
@@ -25,6 +26,7 @@ class StaffFormValidationMessages {
   final String passwordMismatch;
   final String confirmWithoutPassword;
   final String confirmRequired;
+  final String menuIdsRequired;
 }
 
 bool staffRoleRequiresEmailAccount(String role) {
@@ -94,19 +96,32 @@ String? validateStaffConfirmPassword(
   return null;
 }
 
+/// Upstream rejects an empty grant set (`staffMenuGrantsRequired`), so the form
+/// must block it locally instead of surfacing a raw 400.
+String? validateStaffMenuIds(
+  Iterable<int> menuIds,
+  StaffFormValidationMessages messages,
+) {
+  final hasGrant = menuIds.any((id) => id > 0);
+  return hasGrant ? null : messages.menuIdsRequired;
+}
+
 bool isStaffFormValid({
   required StaffFormValidationMessages messages,
-  required String role,
+  required int? roleId,
   required bool isEdit,
   required String name,
   required String email,
   required String password,
   required String confirmPassword,
+  required Iterable<int> menuIds,
 }) {
   final emailRequired = staffFormEmailRequired();
   final passwordRequired = staffFormPasswordRequired(isEdit: isEdit);
 
-  return validateStaffName(name, messages) == null &&
+  return roleId != null &&
+      validateStaffMenuIds(menuIds, messages) == null &&
+      validateStaffName(name, messages) == null &&
       validateStaffEmail(email, messages, required: emailRequired) == null &&
       validateStaffPassword(password, messages, required: passwordRequired) ==
           null &&

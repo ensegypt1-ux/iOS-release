@@ -17,7 +17,31 @@ class FirebaseBootstrap {
       await Firebase.initializeApp();
       initialized = true;
       FirebaseBootstrapCompat.isInitialized = true;
-    } catch (_) {
+    } catch (error, stack) {
+      initialized = false;
+      FirebaseBootstrapCompat.isInitialized = false;
+      if (kDebugMode) {
+        debugPrint(
+          '[FirebaseBootstrap] initializeApp failed '
+          '(${error.runtimeType}). '
+          'Firebase-dependent services will stay disabled. '
+          'On iOS, add GoogleService-Info.plist to Runner. '
+          'Stack: $stack',
+        );
+      } else if (kReleaseMode) {
+        // Local/dev may omit Firebase config; release must not hide the failure.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'FirebaseBootstrap',
+            context: ErrorDescription(
+              'Firebase.initializeApp failed in release — '
+              'push, analytics, and crashlytics will not run',
+            ),
+          ),
+        );
+      }
       return;
     }
 

@@ -74,10 +74,10 @@ class _LanguageChip extends StatelessWidget {
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
-                  fontSize: compact ? 11 : 12,
-                  fontWeight: FontWeight.w600,
-                ),
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+              fontSize: compact ? 11 : 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

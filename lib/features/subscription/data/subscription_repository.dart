@@ -36,4 +36,16 @@ class SubscriptionRepository {
       _client.throwApi(e, fallback: 'Failed to load subscription');
     }
   }
+
+  /// POST `/owner/user/subscription/downgrade-to-free` — self-service
+  /// downgrade from an active paid plan (mirrors web account settings).
+  Future<void> downgradeToFree() async {
+    try {
+      await _client.post<Map<String, dynamic>>(
+        '/owner/user/subscription/downgrade-to-free',
+      );
+    } on DioException catch (e) {
+      _client.throwApi(e, fallback: 'Failed to downgrade plan');
+    }
+  }
 }

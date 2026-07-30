@@ -12,7 +12,9 @@ import '../../../shared/widgets/auth_phone_field.dart';
 import '../../../shared/widgets/auth_screen_shell.dart';
 import '../../../shared/widgets/custom_recaptcha.dart';
 import '../../../shared/widgets/ensmenu_logo.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/google_sign_in_button.dart';
+import '../../../shared/widgets/apple_sign_in_button.dart';
 import '../../../theme/app_theme.dart';
 import '../providers/auth_providers.dart';
 
@@ -70,9 +72,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!emailOk) {
       if (mounted) {
         setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('emailAlreadyInUse'))),
-        );
+        EnsmenuNotification.error(context, s.t('emailAlreadyInUse'));
       }
       return;
     }
@@ -81,9 +81,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!phoneOk) {
       if (mounted) {
         setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('phoneAlreadyInUse'))),
-        );
+        EnsmenuNotification.error(context, s.t('phoneAlreadyInUse'));
       }
       return;
     }
@@ -103,19 +101,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
       final auth = ref.read(authControllerProvider);
       if (auth.status != AuthStatus.authenticated || auth.session == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('loginWithGoogleFailed'))),
-        );
+        EnsmenuNotification.error(context, s.t('loginWithGoogleFailed'));
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('registerSuccess'))),
-      );
+      EnsmenuNotification.success(context, s.t('registerSuccess'));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -208,6 +200,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     v,
                     requiredMsg: s.t('passwordRequired'),
                     minMsg: s.t('passwordMinLength'),
+                    patternMsg: s.t('passwordInvalid'),
                   ),
                 ),
                 const AuthFormFieldGap(),
@@ -243,6 +236,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               loading: loading,
             ),
             GoogleSignInButton(disabled: loading),
+            AppleSignInButton(disabled: loading),
             const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

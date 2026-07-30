@@ -48,7 +48,8 @@ class ResponsiveDashboardColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useSideBySide = isExpandedLayout(context) &&
+    final useSideBySide =
+        isExpandedLayout(context) &&
         MediaQuery.orientationOf(context) == Orientation.landscape;
 
     if (!useSideBySide) {

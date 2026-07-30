@@ -35,7 +35,9 @@ Map<String, dynamic> buildImportItemPayload(ExpandedSaveItem saveItem) {
   };
 }
 
-List<Map<String, dynamic>> collectCategoryItemPayloads(ImportReviewCategory cat) {
+List<Map<String, dynamic>> collectCategoryItemPayloads(
+  ImportReviewCategory cat,
+) {
   final items = <Map<String, dynamic>>[];
   for (final item in cat.items) {
     if (item.isRemoved) continue;
@@ -64,10 +66,7 @@ ImportSavePlan buildImportSavePlan(List<ImportReviewCategory> categories) {
 
     if (cat.matchedCategoryId != null) {
       for (final item in itemPayloads) {
-        existingItems.add({
-          'categoryId': cat.matchedCategoryId,
-          ...item,
-        });
+        existingItems.add({'categoryId': cat.matchedCategoryId, ...item});
       }
     } else {
       bulk.add({
@@ -87,9 +86,4 @@ ImportSavePlan buildImportSavePlan(List<ImportReviewCategory> categories) {
     bulkCategories: bulk,
     existingCategoryItems: existingItems,
   );
-}
-
-/// Legacy bulk payload — only categories that will create new DB rows.
-List<Map<String, dynamic>> buildBulkPayload(List<ImportReviewCategory> categories) {
-  return buildImportSavePlan(categories).bulkCategories;
 }

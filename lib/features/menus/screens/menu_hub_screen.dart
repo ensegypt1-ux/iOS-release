@@ -1,22 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
+import '../../../core/realtime/owner_realtime_providers.dart';
 import '../../../core/utils/public_menu_url.dart';
 import '../../../core/utils/qr_actions.dart';
+import '../../../core/utils/qr_center_logo.dart';
 import '../../../core/subscription/subscription_gate.dart';
 import '../../../features/auth/providers/auth_providers.dart';
 import '../../../features/menus/data/activity_repository.dart';
 import '../../../shared/models/menu.dart';
 import '../../../shared/models/menu_activity.dart';
 import '../../../shared/widgets/dashboard/home_dashboard_widgets.dart';
-import '../../../shared/widgets/dashboard/pro_upgrade_dialog.dart' show navigateToProSubscription;
+import '../../../shared/widgets/dashboard/pro_upgrade_dialog.dart'
+    show navigateToProSubscription;
 import '../widgets/menu_health_hub_card.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/owner_tab_scaffold.dart';
 import '../../../shared/widgets/catalog_responsive.dart';
 import '../../../shared/widgets/responsive_content.dart';
+import '../../../theme/app_theme.dart';
 
 class MenuHubScreen extends ConsumerStatefulWidget {
   const MenuHubScreen({super.key, required this.menuId});
@@ -32,7 +39,9 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
   List<MenuActivityEntry> _activity = [];
   bool _loading = true;
   bool _activityLoading = true;
+  bool _realtimeRefreshing = false;
   String? _activityError;
+  String? _loadError;
 
   @override
   void initState() {
@@ -45,58 +54,87 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
       _loading = true;
       _activityLoading = true;
       _activityError = null;
+      _loadError = null;
     });
     final locale = ref.read(localeProvider);
     final s = AppStrings(locale);
-    final isFree = isFreePlanUser(
-      ref.read(authControllerProvider).user?.subscription,
-    );
 
     try {
-      final detail =
-          await ref.read(menusRepositoryProvider).fetchMenuDetail(widget.menuId);
-      if (mounted) {
-        setState(() {
-          _detail = detail;
-          _loading = false;
-        });
-      }
+      final detail = await ref
+          .read(menusRepositoryProvider)
+          .fetchMenuDetail(widget.menuId);
+      if (!mounted) return;
+      setState(() {
+        _detail = detail;
+        _loading = false;
+        _loadError = null;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = e.toString();
+      });
+      EnsmenuNotification.error(context, e.toString());
     }
 
     try {
+      final now = DateTime.now();
       final activity = await ref
           .read(activityRepositoryProvider)
-          .fetchAggregatedActivityLogs(
+          .fetchPagedActivityLogs(
             menuId: widget.menuId,
             locale: locale,
+            page: 1,
             limit: 5,
-            includeProSources: !isFree,
+            dateFrom: now.subtract(const Duration(days: 90)).toIso8601String(),
+            dateTo: now.toIso8601String(),
           );
-      if (mounted) {
-        setState(() {
-          _activity = activity.entries;
-          _activityLoading = false;
-          _activityError = null;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _activity = activity.entries;
+        _activityLoading = false;
+        _activityError = null;
+      });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _activity = [];
-          _activityLoading = false;
-          _activityError = s.t('activityLoadFailed');
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('activityLoadFailed'))),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _activity = [];
+        _activityLoading = false;
+        _activityError = s.t('activityLoadFailed');
+      });
+      EnsmenuNotification.error(context, s.t('activityLoadFailed'));
+    }
+  }
+
+  /// Silent refetch of the recent-activity strip after a live order event.
+  /// Menu details are untouched — orders never change them.
+  Future<void> _refreshActivityFromRealtime() async {
+    if (_activityLoading || _realtimeRefreshing) return;
+    _realtimeRefreshing = true;
+
+    try {
+      final locale = ref.read(localeProvider);
+      final now = DateTime.now();
+      final activity = await ref
+          .read(activityRepositoryProvider)
+          .fetchPagedActivityLogs(
+            menuId: widget.menuId,
+            locale: locale,
+            page: 1,
+            limit: 5,
+            dateFrom: now.subtract(const Duration(days: 90)).toIso8601String(),
+            dateTo: now.toIso8601String(),
+          );
+      if (!mounted) return;
+      setState(() {
+        _activity = activity.entries;
+        _activityError = null;
+      });
+    } catch (_) {
+      // Keep the current strip; no toast for background refreshes.
+    } finally {
+      _realtimeRefreshing = false;
     }
   }
 
@@ -116,15 +154,31 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
       }
     });
 
+    // The hub is the screen owners keep open, so it owns the menu subscription
+    // for as long as it is mounted.
+    ref.watch(ownerRealtimeMenuProvider(widget.menuId));
+    ref.listen<OwnerOrderSignal>(ownerOrderSignalProvider(widget.menuId), (
+      previous,
+      next,
+    ) {
+      if (previous != null && previous.epoch == next.epoch) return;
+      unawaited(_refreshActivityFromRealtime());
+    });
+
     final menu = _detail?.menu;
-    final linkUrl = menu != null ? buildPublicMenuLinkUrl(menu.slug) : '';
-    final qrUrl = menu != null ? buildPublicMenuQrUrl(menu.slug) : '';
-    final centerLogo = canUseCustomQrLogo(
-              ref.read(authControllerProvider).user?.subscription,
-            ) &&
-            menu?.logo != null &&
-            menu!.logo!.isNotEmpty
-        ? menu.logo
+    final urls = menu != null
+        ? PublicMenuUrls.forMenu(slug: menu.slug, menuId: menu.id)
+        : const PublicMenuUrls(
+            resolvedSlug: '',
+            linkUrl: '',
+            linkDisplayUrl: '',
+            qrUrl: '',
+          );
+    final centerLogo = menu != null
+        ? resolveQrCenterLogoUrl(
+            isFreePlan: _isFreePlan,
+            menuLogoPath: menu.logo,
+          )
         : null;
 
     return OwnerTabScaffold(
@@ -135,11 +189,28 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
       body: ListView(
         padding: shellTabContentPadding(context),
         children: [
-          if (_loading || menu == null) ...[
+          if (_loading && menu == null) ...[
             const DashboardHomeSkeleton(),
             const SizedBox(height: DashboardSpacing.section),
             MenuHealthHubCard(menuId: widget.menuId),
-          ] else
+          ] else if (!_loading && menu == null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: Column(
+                children: [
+                  Text(
+                    _loadError ?? s.t('notFoundMessage'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(onPressed: _load, child: Text(s.t('retry'))),
+                ],
+              ),
+            ),
+          ] else if (menu != null)
             ResponsiveDashboardColumns(
               primary: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,15 +221,20 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
                     statusLabel: menu.isActive ? s.t('active') : s.t('paused'),
                     isActive: menu.isActive,
                     logoUrl: menu.logo,
-                    menuUrl: linkUrl,
-                    menuTheme: menu.theme,
+                    menuUrl: urls.linkDisplayUrl,
+                    menuUrlHint: s.t('publicMenuUrlBioHint'),
                     previewLabel: s.t('preview'),
-                    onPreview: linkUrl.isEmpty
+                    copyLabel: s.t('copyLink'),
+                    onPreview: urls.linkUrl.isEmpty
                         ? null
-                        : () => openPublicMenuUrl(context, linkUrl),
-                    onTemplatePreviewTap: () => context.push(
-                      '/menus/${widget.menuId}/settings/design',
-                    ),
+                        : () => openPublicMenuUrl(context, urls.linkUrl),
+                    onCopy: urls.linkUrl.isEmpty
+                        ? null
+                        : () => copyMenuLink(
+                            context,
+                            urls.linkUrl,
+                            s.t('linkCopied'),
+                          ),
                   ),
                   const SizedBox(height: DashboardSpacing.section),
                   MenuHealthHubCard(menuId: widget.menuId),
@@ -203,9 +279,9 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
                         icon: Icons.open_in_new_rounded,
                         iconBackgroundColor: const Color(0xFFD1FAE5),
                         iconColor: const Color(0xFF059669),
-                        onTap: linkUrl.isEmpty
+                        onTap: urls.linkUrl.isEmpty
                             ? () {}
-                            : () => openPublicMenuUrl(context, linkUrl),
+                            : () => openPublicMenuUrl(context, urls.linkUrl),
                       ),
                       DashboardQuickLinkTile(
                         title: s.t('quickItems'),
@@ -242,25 +318,15 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
                 children: [
                   DashboardSectionHeader(title: s.t('menuQrTitle')),
                   DashboardCompactQrCard(
-                    qrUrl: qrUrl,
-                    menuLinkUrl: linkUrl,
+                    qrUrl: urls.qrUrl,
+                    menuLinkUrl: urls.linkDisplayUrl,
                     scanCount: _detail!.qrScans,
-                    title: s.t('menuQrTitle'),
                     scanCountLabel: s.t('qrScanCount'),
-                    copyLabel: s.t('copyLink'),
-                    previewLabel: s.t('preview'),
-                    poweredByLabel: s.t('qrPoweredBy'),
+                    hintText: s.t('dashboardQrCardHint'),
                     centerLogoUrl: centerLogo,
-                    onCopy: linkUrl.isEmpty
-                        ? null
-                        : () => copyMenuLink(
-                              context,
-                              linkUrl,
-                              s.t('linkCopied'),
-                            ),
-                    onPreview: linkUrl.isEmpty
-                        ? null
-                        : () => openPublicMenuUrl(context, linkUrl),
+                    onOpenQrPage: urls.hasUrls
+                        ? () => context.push('/menus/${widget.menuId}/share')
+                        : null,
                   ),
                   const SizedBox(height: DashboardSpacing.section),
                   DashboardActivityPanel(
@@ -273,8 +339,9 @@ class _MenuHubScreenState extends ConsumerState<MenuHubScreen> {
                     emptyLabel: _activityError == null
                         ? s.t('noRecentActivity')
                         : s.t('activityLoadFailed'),
-                    emptyHint:
-                        _activityError == null ? s.t('activityHint') : '',
+                    emptyHint: _activityError == null
+                        ? s.t('activityHint')
+                        : '',
                     locale: locale,
                   ),
                 ],

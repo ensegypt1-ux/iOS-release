@@ -13,7 +13,9 @@ import '../../../shared/widgets/auth_form_field.dart';
 import '../../../shared/widgets/auth_screen_shell.dart';
 import '../../../shared/widgets/custom_recaptcha.dart';
 import '../../../shared/widgets/ensmenu_logo.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/google_sign_in_button.dart';
+import '../../../shared/widgets/apple_sign_in_button.dart';
 import '../../../theme/app_theme.dart';
 import '../providers/auth_providers.dart';
 
@@ -65,23 +67,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
       final auth = ref.read(authControllerProvider);
       if (auth.status != AuthStatus.authenticated || auth.session == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('loginWithGoogleFailed'))),
-        );
+        EnsmenuNotification.error(context, s.t('loginWithGoogleFailed'));
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('loginSuccess'))),
-      );
+      EnsmenuNotification.success(context, s.t('loginSuccess'));
     } catch (e) {
       if (kRecaptchaEnabled) {
         _recaptchaController.reset();
         if (mounted) setState(() => _recaptchaVerified = false);
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     }
   }
@@ -168,6 +164,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               loading: loading,
             ),
             GoogleSignInButton(disabled: loading),
+            AppleSignInButton(disabled: loading),
             const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

@@ -3,7 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../theme/app_theme.dart';
 
-class NestedScreenAppBar extends StatelessWidget implements PreferredSizeWidget {
+class NestedScreenAppBar extends StatelessWidget
+    implements PreferredSizeWidget {
   const NestedScreenAppBar({
     super.key,
     required this.title,

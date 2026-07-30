@@ -44,6 +44,38 @@ class PaymentRepository {
     }
   }
 
+  /// POST `/owner/payment/subscription/extra-menus/initiate` — buy extra
+  /// menu slots on top of the current Pro plan (mirrors web extra-menus flow).
+  Future<ExtraMenusPurchaseResult> purchaseExtraMenus({
+    required int quantity,
+    required String name,
+    required String mobile,
+    String? email,
+  }) async {
+    final body = <String, dynamic>{
+      'name': name,
+      'mobile': mobile,
+      'quantity': quantity,
+      'currency': 'EGP',
+      'email': email ?? '',
+      'redirectUrl': kMobilePaymentRedirectUrl,
+    };
+
+    try {
+      final response = await _client.post<Map<String, dynamic>>(
+        '/owner/payment/subscription/extra-menus/initiate',
+        data: body,
+      );
+      final data = response.data?['data'];
+      if (data is! Map<String, dynamic>) {
+        throw Exception('Invalid payment initiate response');
+      }
+      return ExtraMenusPurchaseResult.fromJson(data);
+    } on DioException catch (e) {
+      _client.throwApi(e, fallback: 'Failed to start payment');
+    }
+  }
+
   Future<PaymentRedirectResult> handlePaymentRedirect(
     Map<String, String> queryParams,
   ) async {

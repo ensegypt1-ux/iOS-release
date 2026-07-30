@@ -7,6 +7,7 @@ import '../../../core/utils/price_input_utils.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/dashboard/catalog_list_cards.dart';
+import '../../../shared/widgets/ens_network_image.dart';
 import '../../../shared/widgets/pexels_image_picker_sheet.dart';
 import '../../../theme/app_theme.dart';
 import '../data/import_category_utils.dart';
@@ -601,12 +602,12 @@ class ImportReviewPanelState extends State<ImportReviewPanel> {
                   if (item.imageUrl != null && item.imageUrl!.isNotEmpty)
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
-                      child: Image.network(
-                        item.imageUrl!,
+                      child: EnsNetworkImage(
+                        imageUrl: item.imageUrl,
                         width: 32,
                         height: 32,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const SizedBox(
+                        placeholder: const SizedBox(
                           width: 32,
                           height: 32,
                         ),
@@ -1472,10 +1473,12 @@ class _ItemImageButton extends StatelessWidget {
           child: imageUrl != null && imageUrl!.isNotEmpty
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    imageUrl!,
+                  child: EnsNetworkImage(
+                    imageUrl: imageUrl,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(
+                    width: 52,
+                    height: 52,
+                    placeholder: const Icon(
                       Icons.image_outlined,
                       size: 20,
                       color: AppColors.textSubtle,

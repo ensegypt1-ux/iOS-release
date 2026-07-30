@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/utils/styled_qr.dart';
 import '../../../features/subscription/widgets/subscription_ui_tokens.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../theme/app_theme.dart';
 
 class ShareHeroQrCard extends StatelessWidget {
@@ -11,7 +12,7 @@ class ShareHeroQrCard extends StatelessWidget {
     required this.menuName,
     required this.qrUrl,
     required this.qrScans,
-    required this.embeddedImage,
+    required this.centerLogoUrl,
     required this.scanLabel,
     required this.poweredByLabel,
   });
@@ -19,7 +20,7 @@ class ShareHeroQrCard extends StatelessWidget {
   final String menuName;
   final String qrUrl;
   final int qrScans;
-  final ImageProvider? embeddedImage;
+  final String? centerLogoUrl;
   final String scanLabel;
   final String poweredByLabel;
 
@@ -56,13 +57,10 @@ class ShareHeroQrCard extends StatelessWidget {
                     color: AppColors.border.withValues(alpha: 0.8),
                   ),
                 ),
-                child: QrImageView(
+                child: StyledQrView(
                   data: qrUrl,
                   size: _qrSize,
-                  embeddedImage: embeddedImage,
-                  embeddedImageStyle: const QrEmbeddedImageStyle(
-                    size: Size(36, 36),
-                  ),
+                  centerLogoUrl: centerLogoUrl,
                 ),
               ),
               const SizedBox(height: SubSpacing.xs),
@@ -228,24 +226,22 @@ class ShareLinkCopyCard extends StatelessWidget {
     required this.value,
     required this.copyLabel,
     required this.copiedMessage,
+    this.copyValue,
   });
 
   final String label;
   final String value;
   final String copyLabel;
   final String copiedMessage;
+  /// Value written to clipboard — defaults to [value].
+  final String? copyValue;
 
   Future<void> _copy(BuildContext context) async {
-    if (value.isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: value));
+    final toCopy = (copyValue ?? value).trim();
+    if (toCopy.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: toCopy));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(copiedMessage),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(SubSpacing.md),
-        ),
-      );
+      EnsmenuNotification.success(context, copiedMessage);
     }
   }
 

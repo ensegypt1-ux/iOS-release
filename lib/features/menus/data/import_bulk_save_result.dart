@@ -40,21 +40,25 @@ class ImportBulkSaveResult {
     final categories = map['categories'];
     final categoriesFromArray = categories is List ? categories.length : 0;
 
-    final categoriesCreated = _readInt(map, ['categoriesCreated']) ??
+    final categoriesCreated =
+        _readInt(map, ['categoriesCreated']) ??
         _readInt(summary, ['categoriesCreated', 'categoriesAdded']) ??
         (categoriesFromArray > 0 ? categoriesFromArray : payloadCats);
 
-    final itemsCreated = _readInt(map, ['itemsCreated']) ??
+    final itemsCreated =
+        _readInt(map, ['itemsCreated']) ??
         _readInt(summary, ['itemsCreated', 'itemsAdded']) ??
         _countItemsInCategoriesArray(categories) ??
         payloadItems;
 
-    final itemsSkipped = _readInt(map, ['itemsSkipped', 'skippedItems']) ??
+    final itemsSkipped =
+        _readInt(map, ['itemsSkipped', 'skippedItems']) ??
         _readInt(summary, ['itemsSkipped', 'itemsSkippedDuplicate']) ??
         skippedDuplicates;
 
     final warnings = _readWarnings(map, summary);
-    final partial = warnings.isNotEmpty ||
+    final partial =
+        warnings.isNotEmpty ||
         (payloadItems > 0 && itemsCreated < payloadItems - itemsSkipped);
 
     return ImportBulkSaveResult(

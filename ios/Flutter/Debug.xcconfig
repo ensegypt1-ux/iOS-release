@@ -1,1 +1,11 @@
 #include "Generated.xcconfig"
+
+// Maps SDK key for native tiles only (not Places/Geocoding).
+// Set via CI / local override — do not commit real keys.
+GOOGLE_MAPS_IOS_API_KEY=
+
+// Google Sign-In iOS OAuth values (from Google Cloud / Firebase GoogleService-Info).
+// Leave empty until Console clients are created — do not commit real IDs.
+GOOGLE_IOS_CLIENT_ID=
+GOOGLE_IOS_REVERSED_CLIENT_ID=
+GOOGLE_SERVER_CLIENT_ID=

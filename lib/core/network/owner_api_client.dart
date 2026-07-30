@@ -6,7 +6,8 @@ import '../storage/locale_storage.dart';
 import '../storage/token_storage.dart';
 import 'api_exception.dart';
 import 'api_error_utils.dart';
-import 'dio_network_debug.dart';
+import 'dio_network_messages.dart';
+
 typedef TokenUpdateCallback =
     Future<void> Function(String accessToken, String refreshToken);
 
@@ -40,8 +41,16 @@ class OwnerApiClient {
   final LogoutCallback onLogout;
   final Dio _dio;
 
+  /// Shared refresh future. Cleared only when [_refreshConsumers] hits 0
+  /// (after all waiters finish refresh + their single retry).
   Future<void>? _refreshFuture;
+  int _refreshConsumers = 0;
+
+  /// Monotonic generation so older refresh responses cannot overwrite newer tokens.
+  int _tokenGeneration = 0;
+
   bool _logoutInProgress = false;
+  bool _sessionRejectInFlight = false;
 
   bool get isLogoutInProgress => _logoutInProgress;
 
@@ -57,6 +66,7 @@ class OwnerApiClient {
   }
 
   /// Paths where a 401/403 must not trigger refresh/logout flows.
+  /// Push device register/unregister lives under `/owner/notifications/`.
   static bool isAuxiliaryApiPath(String path) {
     return path.contains('/owner/notifications/');
   }
@@ -91,24 +101,62 @@ class OwnerApiClient {
 
     final isRefreshPath = requestOptions.path.contains('/owner/auth/refresh');
     final alreadyRetried = requestOptions.extra['retried'] == true;
-    final tokenExpired = isSessionExpiredDio(err);
+    final body = err.response?.data;
+    final accessExpired = isAccessTokenExpiredDio(err);
+    final authInvalid = responseBodyIndicatesAuthInvalidToken(body);
+    final authMisconfigured = responseBodyIndicatesAuthMisconfigured(body);
 
-    if (tokenExpired && !alreadyRetried && !isRefreshPath) {
+    // After one post-refresh retry: never refresh again for this request cycle.
+    if (alreadyRetried) {
+      if (authInvalid || authMisconfigured) {
+        // New access token rejected by gateway — surface config/auth error.
+        // Do not treat as session expiry and do not start another refresh.
+        handler.next(err);
+        return;
+      }
+      if (accessExpired) {
+        // Still looks expired after a successful refresh + retry — stop.
+        // Do not clear the session (may be a transient gateway issue).
+        handler.next(err);
+        return;
+      }
+      handler.next(err);
+      return;
+    }
+
+    // Genuine access-token expiry only → single shared refresh, then one retry.
+    // Consumer count stays until this request finishes its retry so a second
+    // refresh wave cannot rotate the same refresh token mid-retry.
+    if (accessExpired && !isRefreshPath) {
+      _refreshConsumers++;
       try {
-        await _refreshAccessToken();
+        _refreshFuture ??= _doRefresh();
+        await _refreshFuture!;
         final retryOptions = requestOptions.copyWith(
           extra: {...requestOptions.extra, 'retried': true},
         );
         final retryResponse = await _dio.fetch(retryOptions);
         handler.resolve(retryResponse);
         return;
-      } catch (_) {
-        await _rejectSessionExpired(handler, err);
+      } catch (refreshError) {
+        if (isAuthoritativeAuthFailure(refreshError)) {
+          await _rejectSessionExpired(handler, err);
+        } else {
+          // Transport / HTTP 500 / non-authoritative refresh failure — keep tokens.
+          handler.next(err);
+        }
         return;
+      } finally {
+        _refreshConsumers--;
+        if (_refreshConsumers <= 0) {
+          _refreshConsumers = 0;
+          _refreshFuture = null;
+        }
       }
     }
 
-    if (tokenExpired) {
+    // Refresh endpoint: logout only on confirmed invalid/revoked refresh token.
+    if (isRefreshPath && isAuthoritativeAuthFailure(err)) {
       await _rejectSessionExpired(handler, err);
       return;
     }
@@ -120,7 +168,14 @@ class OwnerApiClient {
     ErrorInterceptorHandler handler,
     DioException err,
   ) async {
-    await onLogout(sessionExpired: true);
+    if (!_sessionRejectInFlight) {
+      _sessionRejectInFlight = true;
+      try {
+        await onLogout(sessionExpired: true);
+      } finally {
+        _sessionRejectInFlight = false;
+      }
+    }
     handler.reject(
       DioException(
         requestOptions: err.requestOptions,
@@ -131,59 +186,67 @@ class OwnerApiClient {
     );
   }
 
-  Future<void> _refreshAccessToken() {
-    _refreshFuture ??= _doRefresh();
-    return _refreshFuture!;
+  Future<void> _doRefresh() async {
+    final refreshToken = await _tokenStorage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      throw ApiException(message: 'No refresh token');
+    }
+
+    final locale = await _localeStorage.readLocale();
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/owner/auth/refresh',
+      data: {'refreshToken': refreshToken},
+      options: Options(
+        extra: const {'skipAuth': true},
+        headers: {'Accept-Language': locale},
+      ),
+    );
+
+    final data = response.data;
+    final accessToken = data?['accessToken']?.toString();
+    final newRefresh = data?['refreshToken']?.toString();
+    if (accessToken == null ||
+        accessToken.isEmpty ||
+        newRefresh == null ||
+        newRefresh.isEmpty) {
+      throw ApiException(message: 'Invalid refresh response');
+    }
+
+    await _persistRefreshedTokens(
+      accessToken: accessToken,
+      refreshToken: newRefresh,
+    );
   }
 
-  Future<void> _doRefresh() async {
-    try {
-      final refreshToken = await _tokenStorage.getRefreshToken();
-      if (refreshToken == null || refreshToken.isEmpty) {
-        throw ApiException(message: 'No refresh token');
-      }
-
-      final locale = await _localeStorage.readLocale();
-      final response = await _dio.post<Map<String, dynamic>>(
-        '/owner/auth/refresh',
-        data: {'refreshToken': refreshToken},
-        options: Options(
-          extra: const {'skipAuth': true},
-          headers: {'Accept-Language': locale},
-        ),
-      );
-
-      final data = response.data;
-      final accessToken = data?['accessToken']?.toString();
-      final newRefresh = data?['refreshToken']?.toString();
-      if (accessToken == null || newRefresh == null) {
-        throw ApiException(message: 'Invalid refresh response');
-      }
-
-      await _tokenStorage.saveTokens(
-        accessToken: accessToken,
-        refreshToken: newRefresh,
-      );
-      await onTokensUpdated(accessToken, newRefresh);
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401 || isSessionExpiredDio(e)) {
-        await onLogout(sessionExpired: true);
-      }
-      rethrow;
-    } finally {
-      _refreshFuture = null;
+  /// Store access + refresh as one coordinated write; ignore stale generations.
+  Future<void> _persistRefreshedTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    final generation = ++_tokenGeneration;
+    await _tokenStorage.saveTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+    if (generation != _tokenGeneration) {
+      // A newer refresh completed while this write was in flight.
+      return;
     }
+    await onTokensUpdated(accessToken, refreshToken);
   }
 
   Future<Response<T>> get<T>(
     String path, {
     Map<String, dynamic>? queryParameters,
     bool skipAuth = false,
+    Options? options,
   }) {
     return _dio.get<T>(
       path,
       queryParameters: queryParameters,
-      options: Options(extra: {'skipAuth': skipAuth}),
+      options: (options ?? Options()).copyWith(
+        extra: {...?options?.extra, 'skipAuth': skipAuth},
+      ),
     );
   }
 
@@ -238,9 +301,13 @@ class OwnerApiClient {
   }) {
     if (e.error is SessionExpiredException) {
       final resolvedLocale =
-          locale ?? e.requestOptions.headers['Accept-Language']?.toString() ?? 'en';
+          locale ??
+          e.requestOptions.headers['Accept-Language']?.toString() ??
+          'en';
       throw ApiException(
-        message: (e.error! as SessionExpiredException).messageFor(resolvedLocale),
+        message: (e.error! as SessionExpiredException).messageFor(
+          resolvedLocale,
+        ),
         statusCode: 401,
         errorType: 'session_expired',
       );
@@ -248,7 +315,7 @@ class OwnerApiClient {
 
     if (e.response == null) {
       throw ApiException(
-        message: DioNetworkDebug.userMessage(e, fallback: fallback),
+        message: DioNetworkMessages.userMessage(e, fallback: fallback),
         statusCode: null,
         errorType: e.type.name,
       );
@@ -258,12 +325,52 @@ class OwnerApiClient {
     final resolvedLocale =
         locale ?? e.requestOptions.headers['Accept-Language']?.toString();
 
-    if (isSessionExpiredDio(e) ||
-        responseBodyIndicatesTokenExpired(data)) {
+    if (responseBodyIndicatesAuthMisconfigured(data)) {
+      throw ApiException.fromResponse(
+        data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Authentication service misconfigured',
+        locale: resolvedLocale,
+      );
+    }
+
+    if (responseBodyIndicatesAuthInvalidToken(data) &&
+        !responseBodyIndicatesAccessTokenExpired(data)) {
+      throw ApiException.fromResponse(
+        data,
+        statusCode: e.response?.statusCode,
+        fallback: 'Invalid or expired token',
+        locale: resolvedLocale,
+      );
+    }
+
+    if (e.response?.statusCode == 403 &&
+        responseBodyIndicatesCapabilityDenied(data)) {
+      // Plan gate, not an auth failure: normalize the type so screens can
+      // render their locked state. Never triggers refresh or logout.
+      final mapped = ApiException.fromResponse(
+        data,
+        statusCode: 403,
+        fallback: fallback,
+        locale: resolvedLocale,
+      );
+      throw ApiException(
+        message: mapped.message,
+        statusCode: 403,
+        errorType: 'capability_denied',
+        details: mapped.details,
+      );
+    }
+
+    if (isAccessTokenExpiredDio(e) ||
+        responseBodyIndicatesAccessTokenExpired(data)) {
+      // Access-token expiry alone is not an authoritative session death.
+      // Session clear happens only via SessionExpiredException after confirmed
+      // refresh-token rejection.
       throw ApiException(
         message: SessionExpiredException().messageFor(resolvedLocale ?? 'en'),
         statusCode: e.response?.statusCode ?? 401,
-        errorType: 'session_expired',
+        errorType: 'token_expired',
       );
     }
 

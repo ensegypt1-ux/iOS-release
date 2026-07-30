@@ -42,4 +42,15 @@ class MenuHealthStorage {
   Future<void> clearSnooze(int menuId, String actionId) async {
     await _prefs.remove(_snoozeKey(menuId, actionId));
   }
+
+  /// Clears QR download flags and health snoozes for every menu.
+  Future<void> clearAll() async {
+    final keys = _prefs.getKeys().where(
+          (k) =>
+              k.startsWith(_qrDownloadedPrefix) || k.startsWith(_snoozePrefix),
+        );
+    for (final key in keys) {
+      await _prefs.remove(key);
+    }
+  }
 }

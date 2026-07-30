@@ -72,9 +72,7 @@ class EnsmenuDashboardCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.background,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(
-          color: AppColors.border.withValues(alpha: 0.9),
-        ),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.9)),
         boxShadow: AppShadows.card,
       ),
       child: child,
@@ -134,19 +132,19 @@ class EnsmenuStatCard extends StatelessWidget {
                 Text(
                   label,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   value,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
-                      ),
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  ),
                 ),
               ],
             ),

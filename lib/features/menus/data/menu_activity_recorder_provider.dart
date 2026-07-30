@@ -9,17 +9,19 @@ final menuActivityLocalStoreProvider = Provider<MenuActivityLocalStore>((ref) {
 });
 
 final menuActivityRecorderProvider = Provider<MenuActivityRecorder>((ref) {
-  final recorder = MenuActivityRecorder(ref.watch(menuActivityLocalStoreProvider));
-  recorder.onRecorded =
-      () => ref.read(activityLogRefreshProvider.notifier).bump();
+  final recorder = MenuActivityRecorder(
+    ref.watch(menuActivityLocalStoreProvider),
+  );
+  recorder.onRecorded = () =>
+      ref.read(activityLogRefreshProvider.notifier).bump();
   return recorder;
 });
 
 /// Bumped after any recorded menu activity so the log screen can reload.
 final activityLogRefreshProvider =
     NotifierProvider<ActivityLogRefreshRegistry, int>(
-  ActivityLogRefreshRegistry.new,
-);
+      ActivityLogRefreshRegistry.new,
+    );
 
 class ActivityLogRefreshRegistry extends Notifier<int> {
   @override
@@ -37,7 +39,9 @@ Future<void> recordMenuActivity(
   String? entityName,
 }) async {
   try {
-    await ref.read(menuActivityRecorderProvider).record(
+    await ref
+        .read(menuActivityRecorderProvider)
+        .record(
           menuId: menuId,
           actionKind: actionKind,
           entityType: entityType,

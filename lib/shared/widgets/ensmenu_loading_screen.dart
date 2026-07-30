@@ -91,9 +91,9 @@ class _EnsmenuLoadingScreenState extends State<EnsmenuLoadingScreen>
                       widget.errorMessage!,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: AppColors.error,
-                            fontSize: 13,
-                          ),
+                        color: AppColors.error,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                   if (widget.onRetry != null) ...[
@@ -110,10 +110,10 @@ class _EnsmenuLoadingScreenState extends State<EnsmenuLoadingScreen>
                   Text(
                     widget.message!,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontSize: 12,
-                          color: AppColors.textSubtle,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      fontSize: 12,
+                      color: AppColors.textSubtle,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ],
@@ -126,11 +126,7 @@ class _EnsmenuLoadingScreenState extends State<EnsmenuLoadingScreen>
 }
 
 class QrPulseIndicator extends StatelessWidget {
-  const QrPulseIndicator({
-    super.key,
-    required this.animation,
-    this.size = 56,
-  });
+  const QrPulseIndicator({super.key, required this.animation, this.size = 56});
 
   final Animation<double> animation;
   final double size;

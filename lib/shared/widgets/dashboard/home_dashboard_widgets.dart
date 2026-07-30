@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' hide TextDirection;
-import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../../features/menus/data/menu_templates.dart';
-import '../../../features/menus/widgets/design_template_preview.dart';
+import '../../../core/utils/public_menu_url.dart';
+import '../../../core/utils/styled_qr.dart';
+import '../../../features/menus/data/activity_log_display.dart';
+
 import '../../../shared/models/menu_activity.dart';
+import '../../../shared/widgets/ens_network_image.dart';
 import '../../../theme/app_theme.dart';
 import '../catalog_responsive.dart';
 import '../ensmenu_brand_ui.dart';
@@ -16,23 +17,10 @@ abstract final class DashboardSpacing {
   static const double card = 16;
 }
 
+/// Hub / dashboard activity timestamps — same relative format as the web &
+/// full Activity Log (handles JS `GMT+0000 (...)` audit dates).
 String formatDashboardRelativeTime(String iso, String locale) {
-  final parsed = DateTime.tryParse(iso);
-  if (parsed == null) return iso;
-  final diff = DateTime.now().difference(parsed.toLocal());
-  if (diff.inMinutes < 1) return locale == 'ar' ? 'الآن' : 'Just now';
-  if (diff.inHours < 1) {
-    return locale == 'ar'
-        ? 'منذ ${diff.inMinutes} د'
-        : '${diff.inMinutes}m ago';
-  }
-  if (diff.inDays < 1) {
-    return locale == 'ar' ? 'منذ ${diff.inHours} س' : '${diff.inHours}h ago';
-  }
-  if (diff.inDays < 7) {
-    return locale == 'ar' ? 'منذ ${diff.inDays} ي' : '${diff.inDays}d ago';
-  }
-  return DateFormat.yMMMd(locale == 'ar' ? 'ar' : 'en').format(parsed.toLocal());
+  return formatAuditActivityTime(iso, locale);
 }
 
 class DashboardHeroHeader extends StatelessWidget {
@@ -44,10 +32,11 @@ class DashboardHeroHeader extends StatelessWidget {
     this.subtitle,
     this.logoUrl,
     this.menuUrl,
-    this.menuTheme,
+    this.menuUrlHint,
     this.onPreview,
-    this.onTemplatePreviewTap,
     this.previewLabel,
+    this.onCopy,
+    this.copyLabel,
   });
 
   final String restaurantName;
@@ -56,19 +45,23 @@ class DashboardHeroHeader extends StatelessWidget {
   final String? subtitle;
   final String? logoUrl;
   final String? menuUrl;
-  final String? menuTheme;
+
+  /// Subtle tip shown under the public menu URL (does not affect tap/preview).
+  final String? menuUrlHint;
   final VoidCallback? onPreview;
-  final VoidCallback? onTemplatePreviewTap;
   final String? previewLabel;
+  final VoidCallback? onCopy;
+  final String? copyLabel;
 
   @override
   Widget build(BuildContext context) {
     final displayUrl = menuUrl != null && menuUrl!.isNotEmpty
-        ? menuUrl!.replaceFirst(RegExp(r'^https?://'), '')
+        ? ensureLaunchableMenuUrl(menuUrl!)
         : null;
+    final hasDisplayUrl = displayUrl != null && displayUrl.isNotEmpty;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.background,
         borderRadius: BorderRadius.circular(18),
@@ -82,102 +75,62 @@ class DashboardHeroHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _LogoThumb(logoUrl: logoUrl),
-              const SizedBox(width: DashboardSpacing.inline),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      restaurantName,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            height: 1.2,
-                            letterSpacing: -0.2,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            restaurantName,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.25,
+                                  letterSpacing: -0.25,
+                                ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(width: 10),
+                        MenuStatusBadge(label: statusLabel, isActive: isActive),
+                      ],
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Text(
                         subtitle!,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                              height: 1.3,
-                            ),
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                          height: 1.35,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ],
-                    const SizedBox(height: DashboardSpacing.tight),
-                    MenuStatusBadge(label: statusLabel, isActive: isActive),
                   ],
                 ),
-              ),
-              const SizedBox(width: DashboardSpacing.tight),
-              _TemplatePreviewThumb(
-                theme: menuTheme,
-                onTap: onTemplatePreviewTap,
               ),
             ],
           ),
-          if (displayUrl != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.pageBackground.withValues(alpha: 0.65),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppColors.border.withValues(alpha: 0.75),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.language_rounded,
-                    size: 14,
-                    color: AppColors.textSubtle,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      displayUrl,
-                      textDirection: TextDirection.ltr,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (onPreview != null) ...[
-                    const SizedBox(width: 8),
-                    TextButton.icon(
-                      onPressed: onPreview,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        foregroundColor: AppColors.accentPurple,
-                      ),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                      label: Text(
-                        previewLabel ?? 'Preview',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+          if (hasDisplayUrl) ...[
+            const SizedBox(height: 14),
+            _PublicMenuUrlCard(
+              displayUrl: displayUrl,
+              onPreview: onPreview,
+              previewLabel: previewLabel ?? 'Preview',
+              onCopy: onCopy,
+              copyLabel: copyLabel ?? 'Copy',
             ),
+            if (menuUrlHint != null && menuUrlHint!.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DashboardInfoHint(text: menuUrlHint!),
+            ],
           ],
         ],
       ),
@@ -185,44 +138,183 @@ class DashboardHeroHeader extends StatelessWidget {
   }
 }
 
-class _TemplatePreviewThumb extends StatelessWidget {
-  const _TemplatePreviewThumb({this.theme, this.onTap});
+/// Compact public-menu URL row with balanced Preview + Copy actions.
+class _PublicMenuUrlCard extends StatelessWidget {
+  const _PublicMenuUrlCard({
+    required this.displayUrl,
+    required this.previewLabel,
+    required this.copyLabel,
+    this.onPreview,
+    this.onCopy,
+  });
 
-  final String? theme;
-  final VoidCallback? onTap;
+  final String displayUrl;
+  final String previewLabel;
+  final String copyLabel;
+  final VoidCallback? onPreview;
+  final VoidCallback? onCopy;
 
   @override
   Widget build(BuildContext context) {
-    final template = templateForTheme(theme);
-    final child = ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: SizedBox(
-        width: 56,
-        height: 42,
-        child: DesignTemplatePreview(
-          template: template,
-          height: 42,
-          animate: false,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: AppColors.softPurple.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.accentPurple.withValues(alpha: 0.18),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            displayUrl,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.start,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontFamily: 'monospace',
+              letterSpacing: -0.2,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _UrlActionButton(
+                  icon: Icons.open_in_new_rounded,
+                  label: previewLabel,
+                  onPressed: onPreview,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _UrlActionButton(
+                  icon: Icons.copy_rounded,
+                  label: copyLabel,
+                  onPressed: onCopy,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UrlActionButton extends StatelessWidget {
+  const _UrlActionButton({
+    required this.icon,
+    required this.label,
+    this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+
+    return Material(
+      color: AppColors.background.withValues(alpha: enabled ? 0.92 : 0.55),
+      borderRadius: BorderRadius.circular(9),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: AppColors.accentPurple.withValues(
+                alpha: enabled ? 0.16 : 0.08,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.max,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: enabled ? AppColors.accentPurple : AppColors.textSubtle,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                    color: enabled
+                        ? AppColors.accentPurple
+                        : AppColors.textSubtle,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+}
 
-    if (onTap == null) return child;
+/// Soft info/hint row used under dashboard surfaces (URL tips, etc.).
+class DashboardInfoHint extends StatelessWidget {
+  const DashboardInfoHint({super.key, required this.text});
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.softPurple.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.accentPurple.withValues(alpha: 0.2),
+        border: Border.all(
+          color: AppColors.accentPurple.withValues(alpha: 0.12),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: 15,
+            color: AppColors.accentPurple.withValues(alpha: 0.75),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontSize: 11.5,
+                height: 1.4,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-          child: child,
-        ),
+        ],
       ),
     );
   }
@@ -247,18 +339,17 @@ class _LogoThumb extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: logoUrl != null && logoUrl!.isNotEmpty
-          ? Image.network(
-              logoUrl!,
+          ? EnsNetworkImage(
+              imageUrl: logoUrl,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(
+              width: 52,
+              height: 52,
+              placeholder: const Icon(
                 Icons.storefront_rounded,
                 color: AppColors.accentPurple,
               ),
             )
-          : const Icon(
-              Icons.storefront_rounded,
-              color: AppColors.accentPurple,
-            ),
+          : const Icon(Icons.storefront_rounded, color: AppColors.accentPurple),
     );
   }
 }
@@ -337,20 +428,20 @@ class DashboardSectionHeader extends StatelessWidget {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.15,
-                      ),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.15,
+                  ),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                          height: 1.3,
-                        ),
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                      height: 1.3,
+                    ),
                   ),
                 ],
               ],
@@ -449,10 +540,19 @@ class _CompactStatCell extends StatelessWidget {
   final DashboardCompactStat stat;
   final bool tight;
 
+  static const double _iconBox = 20;
+  static const double _iconGlyph = 11;
+  static const double _padH = 8;
+  static const double _padV = 6;
+  static const double _gapIconToValue = 4;
+  static const double _gapValueToLabel = 1;
+
   @override
   Widget build(BuildContext context) {
+    final valueSize = tight ? 15.0 : 16.0;
+
     return Container(
-      padding: EdgeInsets.all(tight ? 8 : 10),
+      padding: const EdgeInsets.symmetric(horizontal: _padH, vertical: _padV),
       decoration: BoxDecoration(
         color: AppColors.background,
         borderRadius: BorderRadius.circular(14),
@@ -461,41 +561,46 @@ class _CompactStatCell extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 28,
-            height: 28,
+            width: _iconBox,
+            height: _iconBox,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: stat.iconBackgroundColor ?? AppColors.softPurple,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Icon(
               stat.icon,
-              size: 15,
+              size: _iconGlyph,
               color: stat.iconColor ?? AppColors.accentPurple,
             ),
           ),
-          SizedBox(height: tight ? 6 : 0),
-          if (!tight) const Spacer(),
+          const SizedBox(height: _gapIconToValue),
           Text(
             stat.value,
+            softWrap: true,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontSize: tight ? 18 : 20,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                ),
+              fontSize: valueSize,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+            ),
           ),
+          const SizedBox(height: _gapValueToLabel),
           Text(
             stat.label,
-            maxLines: 1,
+            softWrap: true,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                  height: 1.2,
-                ),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+              height: 1.15,
+            ),
           ),
         ],
       ),
@@ -548,18 +653,18 @@ class DashboardQuickLinkTile extends StatelessWidget {
                       Text(
                         title,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
-                              height: 1.25,
-                            ),
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                          height: 1.25,
+                        ),
                       ),
                     ],
                   ),
@@ -576,9 +681,7 @@ class DashboardQuickLinkTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Icon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? Icons.chevron_left_rounded
-                      : Icons.chevron_right_rounded,
+                  Icons.chevron_right_rounded,
                   size: 18,
                   color: AppColors.textSubtle.withValues(alpha: 0.8),
                 ),
@@ -677,18 +780,18 @@ class DashboardProTeaser extends StatelessWidget {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 Text(
                   subtitle,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                        height: 1.25,
-                      ),
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                    height: 1.25,
+                  ),
                 ),
               ],
             ),
@@ -701,10 +804,7 @@ class DashboardProTeaser extends StatelessWidget {
             ),
             child: Text(
               actionLabel,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -762,9 +862,9 @@ class DashboardActivityPanel extends StatelessWidget {
                   child: Text(
                     title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 TextButton(
@@ -795,27 +895,13 @@ class DashboardActivityPanel extends StatelessWidget {
 }
 
 IconData _activityIconForEntry(MenuActivityEntry entry) {
-  final type = entry.entityType.toLowerCase();
-  if (type == 'order' || entry.isTableOrder) {
-    return Icons.receipt_long_rounded;
-  }
-  if (type.contains('item') || type.contains('product')) {
-    return Icons.restaurant_rounded;
-  }
-  if (type.contains('category')) return Icons.folder_open_rounded;
-  if (type.contains('staff')) return Icons.people_outline_rounded;
-  if (type.contains('table')) return Icons.table_bar_rounded;
-  if (type.contains('ad')) return Icons.campaign_outlined;
-  return Icons.history_rounded;
+  if (entry.isTableOrder) return Icons.receipt_long_rounded;
+  return auditCategoryIcon(resolveAuditCategory(entry));
 }
 
 Color _activityIconColorForEntry(MenuActivityEntry entry) {
   if (entry.isTableOrder) return const Color(0xFF059669);
-  final type = entry.entityType.toLowerCase();
-  if (type.contains('item') || type.contains('product')) {
-    return AppColors.accentPurple;
-  }
-  return AppColors.textSecondary;
+  return AppColors.accentPurple;
 }
 
 class DashboardActionItem {
@@ -843,13 +929,14 @@ class DashboardActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final columns = isCompactPhone(context) ? 2 : 3;
     return GridView.count(
-      crossAxisCount: 3,
+      crossAxisCount: columns,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: DashboardSpacing.tight,
       crossAxisSpacing: DashboardSpacing.tight,
-      childAspectRatio: 1.05,
+      childAspectRatio: isCompactPhone(context) ? 1.15 : 1.05,
       children: actions.map((action) {
         final bg = action.iconBackgroundColor ?? AppColors.softPurple;
         final fg = action.iconColor ?? AppColors.accentPurple;
@@ -862,7 +949,9 @@ class DashboardActionGrid extends StatelessWidget {
             child: Ink(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
+                border: Border.all(
+                  color: AppColors.border.withValues(alpha: 0.85),
+                ),
                 boxShadow: AppShadows.card,
               ),
               child: Stack(
@@ -929,194 +1018,154 @@ class DashboardActionGrid extends StatelessWidget {
   }
 }
 
-class DashboardCompactQrCard extends StatefulWidget {
+class DashboardCompactQrCard extends StatelessWidget {
   const DashboardCompactQrCard({
     super.key,
     required this.qrUrl,
     required this.menuLinkUrl,
     required this.scanCount,
-    required this.title,
     required this.scanCountLabel,
-    required this.copyLabel,
-    required this.previewLabel,
-    required this.poweredByLabel,
+    required this.hintText,
     this.centerLogoUrl,
-    this.onCopy,
-    this.onPreview,
+    this.onOpenQrPage,
   });
 
   final String qrUrl;
   final String menuLinkUrl;
   final int scanCount;
-  final String title;
   final String scanCountLabel;
-  final String copyLabel;
-  final String previewLabel;
-  final String poweredByLabel;
+  final String hintText;
   final String? centerLogoUrl;
-  final VoidCallback? onCopy;
-  final VoidCallback? onPreview;
+  final VoidCallback? onOpenQrPage;
 
-  @override
-  State<DashboardCompactQrCard> createState() => _DashboardCompactQrCardState();
-}
-
-class _DashboardCompactQrCardState extends State<DashboardCompactQrCard> {
-  bool _expanded = false;
+  static const double _qrPreviewSize = 88;
 
   @override
   Widget build(BuildContext context) {
-    final hasQr = widget.qrUrl.isNotEmpty;
-    final displayUrl = widget.menuLinkUrl.isNotEmpty
-        ? widget.menuLinkUrl.replaceFirst(RegExp(r'^https?://'), '')
+    final theme = Theme.of(context);
+    final hasQr = qrUrl.isNotEmpty;
+    final displayUrl = menuLinkUrl.isNotEmpty
+        ? menuLinkUrl.replaceFirst(RegExp(r'^https?://'), '')
         : '—';
 
     return EnsmenuDashboardCard(
-      padding: const EdgeInsets.all(14),
-      onTap: hasQr ? () => setState(() => _expanded = !_expanded) : null,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      onTap: hasQr ? onOpenQrPage : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              _qrThumb(size: _expanded ? 96 : 48),
-              const SizedBox(width: DashboardSpacing.inline),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${widget.scanCountLabel}: ${widget.scanCount}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.accentPurple,
-                          ),
-                    ),
-                    Text(
-                      displayUrl,
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: 10,
-                            color: AppColors.textSubtle,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                _expanded ? Icons.expand_less : Icons.expand_more,
-                color: AppColors.textSubtle,
-                size: 20,
-              ),
-            ],
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: hasQr
+                  ? AppColors.textSubtle.withValues(alpha: 0.85)
+                  : AppColors.border,
+            ),
           ),
-          if (_expanded && hasQr) ...[
-            const SizedBox(height: 10),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: QrImageView(
-                  data: widget.qrUrl,
-                  size: 168,
-                  embeddedImage: widget.centerLogoUrl != null &&
-                          widget.centerLogoUrl!.isNotEmpty
-                      ? NetworkImage(widget.centerLogoUrl!)
-                      : null,
-                  embeddedImageStyle: const QrEmbeddedImageStyle(
-                    size: Size(36, 36),
+          Transform.translate(
+            offset: const Offset(0, -4),
+            child: Column(
+              children: [
+                Center(child: _qrPreview()),
+                const SizedBox(height: 6),
+                Text(
+                  displayUrl,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                    height: 1.15,
+                    letterSpacing: 0.1,
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              widget.poweredByLabel,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                const SizedBox(height: 6),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentPurple.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '$scanCountLabel: $scanCount',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.accentPurple,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  hintText,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 10,
                     color: AppColors.textSubtle,
+                    height: 1.25,
                   ),
+                ),
+              ],
             ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: widget.onCopy,
-                  icon: const Icon(Icons.link_rounded, size: 14),
-                  label: Text(widget.copyLabel),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accentPurple,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    textStyle: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onPreview,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                  label: Text(widget.previewLabel),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    textStyle: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _qrThumb({required double size}) {
-    if (widget.qrUrl.isEmpty) {
+  Widget _qrPreview() {
+    if (qrUrl.isEmpty) {
       return Container(
-        width: size,
-        height: size,
+        width: _qrPreviewSize,
+        height: _qrPreviewSize,
         decoration: BoxDecoration(
           color: AppColors.pageBackground,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          border: Border.all(
+            color: AppColors.border.withValues(alpha: 0.9),
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
         ),
-        child: Icon(Icons.qr_code_2_rounded, size: size * 0.45),
+        child: Icon(
+          Icons.qr_code_2_rounded,
+          size: _qrPreviewSize * 0.4,
+          color: AppColors.textSubtle,
+        ),
       );
     }
+
     return Container(
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: QrImageView(data: widget.qrUrl, size: size - 8),
+      child: StyledQrView(
+        data: qrUrl,
+        size: _qrPreviewSize - 10,
+        centerLogoUrl: centerLogoUrl,
+      ),
     );
   }
 }
@@ -1144,9 +1193,7 @@ class MobileActivityList extends StatelessWidget {
     if (loading) {
       return Padding(
         padding: EdgeInsets.all(embedded ? 14 : AppSpacing.lg),
-        child: const Center(
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
+        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
       );
     }
 
@@ -1178,9 +1225,9 @@ class MobileActivityList extends StatelessWidget {
               emptyLabel,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (emptyHint != null && emptyHint!.isNotEmpty) ...[
               const SizedBox(height: 4),
@@ -1188,10 +1235,10 @@ class MobileActivityList extends StatelessWidget {
                 emptyHint!,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                      height: 1.35,
-                    ),
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                  height: 1.35,
+                ),
               ),
             ],
           ],
@@ -1287,22 +1334,28 @@ class _ActivityRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontSize: 10,
-                          color: AppColors.textSubtle,
-                        ),
+                      fontSize: 10,
+                      color: AppColors.textSubtle,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            formatDashboardRelativeTime(entry.createdAt, locale),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSubtle,
-                ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Text(
+              formatDashboardRelativeTime(entry.createdAt, locale),
+              textAlign: TextAlign.end,
+              softWrap: true,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSubtle,
+                    height: 1.25,
+                  ),
+            ),
           ),
         ],
       ),
@@ -1326,12 +1379,15 @@ class DashboardHomeSkeleton extends StatelessWidget {
         ),
         const SizedBox(height: DashboardSpacing.section),
         GridView.count(
-          crossAxisCount: 3,
+          crossAxisCount: dashboardStatCrossAxisCount(context),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 6,
           crossAxisSpacing: 6,
-          childAspectRatio: 1.05,
+          childAspectRatio: dashboardStatChildAspectRatio(
+            context,
+            dashboardStatCrossAxisCount(context),
+          ),
           children: List.generate(
             6,
             (_) => Container(
@@ -1347,11 +1403,12 @@ class DashboardHomeSkeleton extends StatelessWidget {
           crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 1.65,
+          mainAxisSpacing: DashboardSpacing.tight,
+          crossAxisSpacing: DashboardSpacing.tight,
+          childAspectRatio: 2.05,
           children: List.generate(
             4,
             (_) => Container(
-              margin: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: AppColors.border.withValues(alpha: 0.35),
                 borderRadius: BorderRadius.circular(14),

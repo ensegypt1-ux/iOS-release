@@ -444,8 +444,9 @@ class _RecaptchaModalState extends State<_RecaptchaModal> {
                               ),
                               const SizedBox(height: 14),
                               Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 24),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                ),
                                 child: Text(
                                   isBoot
                                       ? s.t('recaptchaBoot')

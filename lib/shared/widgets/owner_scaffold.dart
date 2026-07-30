@@ -17,6 +17,7 @@ class OwnerScaffold extends ConsumerWidget {
     this.actions,
     this.floatingActionButton,
     this.showBack = false,
+    this.showTitle = true,
     this.onBack,
     this.floatingActionButtonLocation,
     this.fallbackRoute = '/menus',
@@ -27,6 +28,10 @@ class OwnerScaffold extends ConsumerWidget {
   final List<Widget>? actions;
   final Widget? floatingActionButton;
   final bool showBack;
+
+  /// When false, the app bar keeps [title] for semantics but does not paint it.
+  /// Useful on home surfaces that already identify the page in the body.
+  final bool showTitle;
   final VoidCallback? onBack;
   final FloatingActionButtonLocation? floatingActionButtonLocation;
   final String fallbackRoute;
@@ -46,6 +51,11 @@ class OwnerScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(localeProvider);
+    final localeToggle = const Padding(
+      padding: EdgeInsetsDirectional.only(start: AppSpacing.xs),
+      child: LocaleToggle(compact: true),
+    );
+
     return Directionality(
       textDirection: locale == 'ar' ? TextDirection.rtl : TextDirection.ltr,
       child: PopScope(
@@ -58,26 +68,29 @@ class OwnerScaffold extends ConsumerWidget {
           backgroundColor: AppColors.pageBackground,
           appBar: showBack
               ? NestedScreenAppBar(
-                  title: Text(title),
+                  title: showTitle ? Text(title) : const SizedBox.shrink(),
                   onBack: () => _handleBack(context),
                   fallbackRoute: fallbackRoute,
                   actions: [
-                    const Padding(
-                      padding: EdgeInsetsDirectional.only(end: AppSpacing.xs),
-                      child: LocaleToggle(compact: true),
-                    ),
+                    localeToggle,
                     ...?actions,
                   ],
                 )
               : AppBar(
-                  title: Text(title),
-                  actions: [
-                    const Padding(
-                      padding: EdgeInsetsDirectional.only(end: AppSpacing.xs),
-                      child: LocaleToggle(compact: true),
+                  // Pin the language toggle to the start edge (right in Arabic,
+                  // left in English) instead of packing it into the trailing
+                  // action cluster with create / bell / logout.
+                  leading: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: localeToggle,
                     ),
-                    ...?actions,
-                  ],
+                  ),
+                  leadingWidth: 96,
+                  title: showTitle ? Text(title) : null,
+                  titleSpacing: showTitle ? null : 0,
+                  actions: [...?actions],
                 ),
           body: ResponsiveContent(child: body),
           floatingActionButton: floatingActionButton,

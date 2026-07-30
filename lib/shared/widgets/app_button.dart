@@ -24,15 +24,23 @@ class AppPrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isBusy = loading || success;
     final disabled = onPressed == null || isBusy;
-    final height = compact ? 36.0 : 44.0;
+    final minHeight = compact ? 36.0 : 44.0;
     final showLoadingLabel =
         loading && !success && (loadingLabel?.isNotEmpty ?? false);
+    final labelStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
+      fontSize: compact ? 14 : 15,
+      fontWeight: FontWeight.w700,
+      color: disabled && !success && !loading
+          ? AppColors.textSecondary
+          : Colors.white,
+      height: 1.25,
+    );
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       width: double.infinity,
-      height: height,
+      constraints: BoxConstraints(minHeight: minHeight),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadii.button),
         gradient: !success && (loading || onPressed != null)
@@ -48,73 +56,70 @@ class AppPrimaryButton extends StatelessWidget {
         child: InkWell(
           onTap: disabled ? null : onPressed,
           borderRadius: BorderRadius.circular(AppRadii.button),
-          child: Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: compact ? 8 : 10,
+            ),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: success
                   ? Row(
                       key: const ValueKey('success'),
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.check_rounded,
-                            color: Colors.white, size: 18),
+                        const Icon(
+                          Icons.check_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
                         const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(
-                                fontSize: compact ? 14 : 15,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
+                        Flexible(
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            softWrap: true,
+                            style: labelStyle?.copyWith(color: Colors.white),
+                          ),
                         ),
                       ],
                     )
                   : loading
-                      ? Row(
-                          key: const ValueKey('loading'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
+                  ? Row(
+                      key: const ValueKey('loading'),
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (showLoadingLabel) ...[
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              loadingLabel!,
+                              textAlign: TextAlign.center,
+                              softWrap: true,
+                              style: labelStyle?.copyWith(
+                                fontSize: compact ? 13 : 14,
                                 color: Colors.white,
                               ),
                             ),
-                            if (showLoadingLabel) ...[
-                              const SizedBox(width: 10),
-                              Text(
-                                loadingLabel!,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(
-                                      fontSize: compact ? 13 : 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                              ),
-                            ],
-                          ],
-                        )
-                      : Text(
-                          label,
-                          key: const ValueKey('label'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.copyWith(
-                                fontSize: compact ? 14 : 15,
-                                fontWeight: FontWeight.w700,
-                                color: disabled
-                                    ? AppColors.textSecondary
-                                    : Colors.white,
-                              ),
-                        ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : Text(
+                      label,
+                      key: const ValueKey('label'),
+                      textAlign: TextAlign.center,
+                      softWrap: true,
+                      style: labelStyle,
+                    ),
             ),
           ),
         ),
@@ -135,33 +140,41 @@ class AppSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      height: 44,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadii.button),
-        color: AppColors.background.withValues(alpha: 0.85),
-        border: Border.all(
-          color: AppColors.border.withValues(alpha: 0.9),
-        ),
-        boxShadow: AppShadows.card,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: 44,
+        minWidth: double.infinity,
       ),
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textPrimary,
-          backgroundColor: Colors.transparent,
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.button),
-          ),
-          textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: AppColors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadii.button),
+          color: AppColors.background.withValues(alpha: 0.85),
+          border: Border.all(color: AppColors.border.withValues(alpha: 0.9)),
+          boxShadow: AppShadows.card,
         ),
-        child: Text(label),
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.textPrimary,
+            backgroundColor: Colors.transparent,
+            side: BorderSide.none,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 10,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.button),
+            ),
+            textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: AppColors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
+          child: Text(label, textAlign: TextAlign.center, softWrap: true),
+        ),
       ),
     );
   }

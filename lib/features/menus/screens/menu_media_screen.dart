@@ -10,6 +10,7 @@ import '../../../features/auth/providers/auth_providers.dart';
 import '../menu_health/menu_owner_refresh.dart';
 import '../../../features/menus/widgets/working_hours_editor.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../theme/app_theme.dart';
 
@@ -59,7 +60,10 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
   final _addressAr = TextEditingController();
   final _addressEn = TextEditingController();
   final _phone = TextEditingController();
+  final _wifiName = TextEditingController();
+  final _wifiPassword = TextEditingController();
   WorkHours _workHours = initialWorkHours();
+  bool _wifiEnabled = false;
   bool _loading = true;
   bool _saving = false;
   bool _pendingHoursScroll = false;
@@ -79,6 +83,8 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
     _addressAr.dispose();
     _addressEn.dispose();
     _phone.dispose();
+    _wifiName.dispose();
+    _wifiPassword.dispose();
     super.dispose();
   }
 
@@ -88,8 +94,10 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final detail =
-          await ref.read(menusRepositoryProvider).fetchMenuDetail(widget.menuId);
+      final detail = await ref
+          .read(menusRepositoryProvider)
+          .fetchMenuDetail(widget.menuId);
+      if (!mounted) return;
       final menu = detail.menu;
       _facebook.text = menu.socialFacebook ?? '';
       _instagram.text = menu.socialInstagram ?? '';
@@ -98,17 +106,22 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
       _addressAr.text = menu.addressAr ?? '';
       _addressEn.text = menu.addressEn ?? '';
       _phone.text = menu.phone ?? '';
+      _wifiEnabled = menu.wifiEnabled;
+      _wifiName.text = menu.wifiName ?? '';
+      _wifiPassword.text = menu.wifiPassword ?? '';
       _workHours = normalizeWorkHours(menu.workingHours);
-    } catch (_) {}
-    if (mounted) {
-      setState(() {
-        _loading = false;
-        _pendingHoursScroll = _shouldScrollToHours;
-      });
+    } catch (_) {
+      if (!mounted) return;
     }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _pendingHoursScroll = _shouldScrollToHours;
+    });
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _saving = true);
@@ -123,27 +136,27 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
         'addressAr': _addressAr.text.trim(),
         'addressEn': _addressEn.text.trim(),
         'phone': _phone.text.trim(),
+        'wifiEnabled': _wifiEnabled,
+        'wifiName': _wifiName.text.trim(),
+        'wifiPassword': _wifiPassword.text.trim(),
         'workingHours': workHoursToJson(_workHours),
       });
       refreshMenuOwnerData(ref, widget.menuId);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('mediaSaved'))),
-        );
+        EnsmenuNotification.success(context, s.t('mediaSaved'));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  bool get _hasInvalidEnglish => hasInvalidEnglishFieldValues([_addressEn.text]);
+  bool get _hasInvalidEnglish =>
+      hasInvalidEnglishFieldValues([_addressEn.text]);
 
   @override
   Widget build(BuildContext context) {
@@ -166,10 +179,9 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
                 children: [
                   Text(
                     s.t('mediaSubtitle'),
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyLarge
-                        ?.copyWith(fontSize: 13),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.copyWith(fontSize: 13),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   FormSectionCard(
@@ -253,6 +265,53 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   FormSectionCard(
+                    title: s.t('wifiSectionTitle'),
+                    subtitle: s.t('wifiSectionSubtitle'),
+                    leadingIcon: Icons.wifi_rounded,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _wifiEnabled
+                                    ? s.t('wifiEnabledOn')
+                                    : s.t('wifiEnabledOff'),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
+                              ),
+                            ),
+                            Switch(
+                              value: _wifiEnabled,
+                              activeThumbColor: AppColors.accentPurple,
+                              onChanged: (v) =>
+                                  setState(() => _wifiEnabled = v),
+                            ),
+                          ],
+                        ),
+                        if (_wifiEnabled) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          AppTextFormField(
+                            label: s.t('wifiNameLabel'),
+                            controller: _wifiName,
+                            hint: s.t('wifiNamePlaceholder'),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          AppTextFormField(
+                            label: s.t('wifiPasswordLabel'),
+                            controller: _wifiPassword,
+                            hint: s.t('wifiPasswordPlaceholder'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  FormSectionCard(
                     title: s.t('businessHoursTitle'),
                     leadingIcon: Icons.schedule_rounded,
                     child: Column(
@@ -264,8 +323,8 @@ class _MenuMediaScreenState extends ConsumerState<MenuMediaScreen> {
                                 setState(() => _pendingHoursScroll = false),
                           ),
                         WorkingHoursEditor(
-                      locale: locale,
-                      hours: _workHours,
+                          locale: locale,
+                          hours: _workHours,
                           onChanged: (hours) =>
                               setState(() => _workHours = hours),
                         ),

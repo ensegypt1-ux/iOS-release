@@ -110,11 +110,11 @@ class AuthPhoneFieldState extends State<AuthPhoneField> {
         Text(
           widget.label,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-                height: 1.2,
-              ),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+            height: 1.2,
+          ),
         ),
         const SizedBox(height: 5),
         Directionality(
@@ -135,10 +135,10 @@ class AuthPhoneFieldState extends State<AuthPhoneField> {
               ),
               hintText: '123-456-7890',
               hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.textSubtle.withValues(alpha: 0.65),
-                  ),
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+                color: AppColors.textSubtle.withValues(alpha: 0.65),
+              ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(_fieldRadius),
                 borderSide: const BorderSide(color: AppColors.border, width: 1),
@@ -183,16 +183,16 @@ class AuthPhoneFieldState extends State<AuthPhoneField> {
                   : null,
             ),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                  height: 1.25,
-                ),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+              height: 1.25,
+            ),
             dropdownTextStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
             flagsButtonPadding: const EdgeInsets.only(left: 8, right: 4),
             dropdownIcon: const Icon(
               Icons.keyboard_arrow_down_rounded,

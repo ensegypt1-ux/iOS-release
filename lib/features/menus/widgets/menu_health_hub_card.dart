@@ -35,15 +35,13 @@ class _MenuHealthHubCardState extends ConsumerState<MenuHealthHubCard>
       parent: _entranceController,
       curve: Curves.easeOutCubic,
     );
-    _slideIn = Tween<Offset>(
-      begin: const Offset(0, 0.04),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    _slideIn = Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
     _entranceController.forward();
   }
 
@@ -94,7 +92,48 @@ class _MenuHealthHubCardState extends ConsumerState<MenuHealthHubCard>
           child: const _HealthCardSkeleton(),
         ),
       ),
-      error: (error, stackTrace) => const SizedBox.shrink(),
+      error: (error, stackTrace) => FadeTransition(
+        opacity: _fadeIn,
+        child: SlideTransition(
+          position: _slideIn,
+          child: Material(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    s.t('menuHealthTitle'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    error.toString(),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () =>
+                          ref.invalidate(menuHealthProvider(widget.menuId)),
+                      child: Text(s.t('retry')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
       data: (snapshot) {
         _lastOpenCount ??= snapshot.openCount;
         final countKey = ValueKey<int>(snapshot.openCount);
@@ -234,7 +273,9 @@ class _IssuesCardState extends State<_IssuesCard> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: widget.accentColor.withValues(alpha: 0.08),
+                                color: widget.accentColor.withValues(
+                                  alpha: 0.08,
+                                ),
                                 borderRadius: BorderRadius.circular(11),
                               ),
                               child: Icon(
@@ -262,9 +303,7 @@ class _IssuesCardState extends State<_IssuesCard> {
                                   const SizedBox(height: 3),
                                   Text(
                                     widget.s.t('menuHealthSubtitle'),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
+                                    style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
                                           fontSize: 12,
                                           color: AppColors.textSecondary,
@@ -287,10 +326,13 @@ class _IssuesCardState extends State<_IssuesCard> {
                         for (var i = 0; i < top.length; i++) ...[
                           _ActionPreviewRow(
                             title: widget.s.t(top[i].titleKey),
-                            severityLabel:
-                                widget.severityLabel(widget.s, top[i].severity),
-                            severityColor:
-                                widget.severityColor(top[i].severity),
+                            severityLabel: widget.severityLabel(
+                              widget.s,
+                              top[i].severity,
+                            ),
+                            severityColor: widget.severityColor(
+                              top[i].severity,
+                            ),
                             count: top[i].count,
                             index: i,
                           ),
@@ -309,9 +351,7 @@ class _IssuesCardState extends State<_IssuesCard> {
                               ),
                             ),
                             Icon(
-                              Directionality.of(context) == TextDirection.rtl
-                                  ? Icons.chevron_left_rounded
-                                  : Icons.chevron_right_rounded,
+                              Icons.chevron_right_rounded,
                               size: 18,
                               color: AppColors.accentPurple.withValues(
                                 alpha: 0.9,
@@ -360,9 +400,7 @@ class _AnimatedOpenCountBadge extends StatelessWidget {
           decoration: BoxDecoration(
             color: accentColor.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: accentColor.withValues(alpha: 0.18),
-            ),
+            border: Border.all(color: accentColor.withValues(alpha: 0.18)),
           ),
           child: Text(
             label.replaceAll('{count}', '${value.round()}'),
@@ -430,10 +468,10 @@ class _ActionPreviewRow extends StatelessWidget {
             child: Text(
               title,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    height: 1.25,
-                  ),
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                height: 1.25,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -442,9 +480,9 @@ class _ActionPreviewRow extends StatelessWidget {
             Text(
               '$count',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
         ],
       ),
@@ -515,9 +553,7 @@ class _HealthyCard extends StatelessWidget {
                             children: [
                               Text(
                                 title,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
+                                style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
@@ -526,9 +562,7 @@ class _HealthyCard extends StatelessWidget {
                               const SizedBox(height: 3),
                               Text(
                                 subtitle,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
+                                style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -538,9 +572,7 @@ class _HealthyCard extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 hint,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
+                                style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       fontSize: 11,
                                       color: AppColors.textSecondary,
@@ -551,9 +583,7 @@ class _HealthyCard extends StatelessWidget {
                           ),
                         ),
                         Icon(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? Icons.chevron_left_rounded
-                              : Icons.chevron_right_rounded,
+                          Icons.chevron_right_rounded,
                           color: AppColors.textSubtle,
                         ),
                       ],

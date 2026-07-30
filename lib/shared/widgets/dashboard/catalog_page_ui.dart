@@ -33,7 +33,8 @@ class DashboardPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showActionsRow = (backLabel != null && onBack != null) ||
+    final showActionsRow =
+        (backLabel != null && onBack != null) ||
         (showPrimaryAction &&
             primaryActionLabel != null &&
             onPrimaryAction != null);
@@ -45,9 +46,9 @@ class DashboardPageHeader extends StatelessWidget {
           Text(
             title,
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 2),
         ],
@@ -55,9 +56,9 @@ class DashboardPageHeader extends StatelessWidget {
           Text(
             subtitle,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
           ),
         if (showActionsRow) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -66,10 +67,7 @@ class DashboardPageHeader extends StatelessWidget {
             runSpacing: AppSpacing.sm,
             children: [
               if (backLabel != null && onBack != null)
-                AppSecondaryButton(
-                  label: backLabel!,
-                  onPressed: onBack,
-                ),
+                AppSecondaryButton(label: backLabel!, onPressed: onBack),
               if (showPrimaryAction &&
                   primaryActionLabel != null &&
                   onPrimaryAction != null)
@@ -177,9 +175,9 @@ class _CatalogFilterBarState extends State<CatalogFilterBar> {
           _submitSearch(widget.controller.text);
         },
         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              fontSize: 13,
-              color: AppColors.textPrimary,
-            ),
+          fontSize: 13,
+          color: AppColors.textPrimary,
+        ),
         decoration: InputDecoration(
           hintText: widget.searchHint,
           isDense: true,
@@ -187,9 +185,7 @@ class _CatalogFilterBarState extends State<CatalogFilterBar> {
             horizontal: AppSpacing.sm,
             vertical: 8,
           ),
-          prefixIcon: isRtl
-              ? null
-              : const Icon(Icons.search_rounded, size: 20),
+          prefixIcon: isRtl ? null : const Icon(Icons.search_rounded, size: 20),
           prefixIconConstraints: const BoxConstraints(minWidth: 40),
           suffixIcon: hasText
               ? IconButton(
@@ -198,14 +194,14 @@ class _CatalogFilterBarState extends State<CatalogFilterBar> {
                   onPressed: _clearSearch,
                 )
               : (isRtl
-                  ? IconButton(
-                      icon: const Icon(Icons.search_rounded, size: 20),
-                      onPressed: () {
-                        _debounce?.cancel();
-                        _submitSearch(widget.controller.text);
-                      },
-                    )
-                  : null),
+                    ? IconButton(
+                        icon: const Icon(Icons.search_rounded, size: 20),
+                        onPressed: () {
+                          _debounce?.cancel();
+                          _submitSearch(widget.controller.text);
+                        },
+                      )
+                    : null),
           filled: true,
           fillColor: AppColors.background,
           enabledBorder: OutlineInputBorder(
@@ -345,10 +341,10 @@ class _ItemsCatalogFilterBarState extends State<ItemsCatalogFilterBar> {
           Text(
             widget.categoryLabel,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           _CompactDropdown<int?>(
@@ -378,10 +374,10 @@ class _ItemsCatalogFilterBarState extends State<ItemsCatalogFilterBar> {
           Text(
             widget.filtersLabel,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           _CompactDropdown<String?>(
@@ -389,15 +385,24 @@ class _ItemsCatalogFilterBarState extends State<ItemsCatalogFilterBar> {
             items: [
               DropdownMenuItem<String?>(
                 value: null,
-                child: Text(widget.allStatusLabel, style: const TextStyle(fontSize: 13)),
+                child: Text(
+                  widget.allStatusLabel,
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
               DropdownMenuItem<String?>(
                 value: 'true',
-                child: Text(widget.availableLabel, style: const TextStyle(fontSize: 13)),
+                child: Text(
+                  widget.availableLabel,
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
               DropdownMenuItem<String?>(
                 value: 'false',
-                child: Text(widget.unavailableLabel, style: const TextStyle(fontSize: 13)),
+                child: Text(
+                  widget.unavailableLabel,
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
             ],
             onChanged: widget.onAvailabilityChanged,
@@ -505,7 +510,10 @@ class CatalogPaginationBar extends StatelessWidget {
               ),
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 constraints: const BoxConstraints(minWidth: 72),
                 decoration: BoxDecoration(
                   color: AppColors.softPurple.withValues(alpha: 0.55),
@@ -518,12 +526,12 @@ class CatalogPaginationBar extends StatelessWidget {
                   '$safePage / $totalPages',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: AppColors.textPrimary,
-                        height: 1,
-                        letterSpacing: 0.2,
-                      ),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: AppColors.textPrimary,
+                    height: 1,
+                    letterSpacing: 0.2,
+                  ),
                 ),
               ),
               _PaginationNavButton(
@@ -606,7 +614,9 @@ class CatalogListSkeleton extends StatelessWidget {
       children: List.generate(
         itemCount,
         (i) => Padding(
-          padding: EdgeInsets.only(bottom: i < itemCount - 1 ? AppSpacing.sm : 0),
+          padding: EdgeInsets.only(
+            bottom: i < itemCount - 1 ? AppSpacing.sm : 0,
+          ),
           child: Container(
             height: 68,
             decoration: BoxDecoration(

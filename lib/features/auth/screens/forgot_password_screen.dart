@@ -7,6 +7,7 @@ import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/auth_screen_shell.dart';
 import '../../../theme/app_theme.dart';
 import '../providers/auth_providers.dart';
@@ -37,22 +38,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final locale = ref.read(localeProvider);
     final s = AppStrings(locale);
     try {
-      await ref.read(authRepositoryProvider).forgotPassword(
-            email: _email.text.trim(),
-            locale: locale,
-          );
+      await ref
+          .read(authRepositoryProvider)
+          .forgotPassword(email: _email.text.trim(), locale: locale);
+      if (!mounted) return;
       setState(() => _sent = true);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('resetLinkSent'))),
-        );
-      }
+      EnsmenuNotification.success(context, s.t('resetLinkSent'));
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+      if (!mounted) return;
+      EnsmenuNotification.error(context, e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }

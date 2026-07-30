@@ -4,8 +4,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
+import '../../../core/subscription/subscription_gate.dart';
+import '../../../core/utils/mutation_payload.dart';
 import '../../../features/auth/providers/auth_providers.dart';
 import '../../../shared/widgets/catalog_responsive.dart';
+import '../../../shared/widgets/dashboard/pro_upgrade_dialog.dart'
+    show navigateToProSubscription;
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../theme/app_theme.dart';
 import '../data/menu_templates.dart';
@@ -23,8 +28,8 @@ class MenuDesignScreen extends ConsumerStatefulWidget {
 }
 
 class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
-  final _pageController = PageController(viewportFraction: 0.86);
   final _customizeKey = GlobalKey<DesignCustomizePanelState>();
+  final _activeCardKey = GlobalKey();
 
   String _theme = 'default';
   String? _customizingSlug;
@@ -32,6 +37,8 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
   String? _customizeLoadingSlug;
   bool _loading = true;
   bool _saving = false;
+  String? _loadError;
+  Map<String, dynamic>? _originalCustomizationPayload;
 
   String _menuNameAr = '';
   String _menuNameEn = '';
@@ -44,20 +51,24 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
 
   List<MenuTemplateInfo> get _templates => templatesForMenu(_theme);
 
+  bool _isThemeLocked(String templateId) {
+    final caps = resolveCapabilities(
+      ref.read(authControllerProvider).user?.subscription,
+    );
+    return !caps.isThemeAllowed(templateId);
+  }
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
       final detail = await ref
           .read(menusRepositoryProvider)
@@ -74,20 +85,36 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
       _heroTitleEn = custom.heroTitleEn;
       _heroSubtitleAr = custom.heroSubtitleAr;
       _heroSubtitleEn = custom.heroSubtitleEn;
-    } catch (_) {}
-    if (mounted) {
-      setState(() => _loading = false);
-      _jumpToActiveTemplate();
+      if (mounted) {
+        setState(() => _loading = false);
+        _scrollToActiveTemplate();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = e.toString();
+        });
+      }
     }
   }
 
-  void _jumpToActiveTemplate() {
+  void _scrollToActiveTemplate() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_pageController.hasClients) return;
-      final index = _templates.indexWhere((t) => t.id == _theme);
-      if (index >= 0) {
-        _pageController.jumpToPage(index);
-      }
+      if (!mounted) return;
+      final ctx = _activeCardKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+
+      final renderObject = ctx.findRenderObject();
+      if (renderObject is! RenderBox) return;
+      if (!renderObject.attached || !renderObject.hasSize) return;
+
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: 0.12,
+      );
     });
   }
 
@@ -99,24 +126,28 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
   }
 
   Future<void> _selectTemplate(String templateId) async {
+    if (_isThemeLocked(templateId)) {
+      navigateToProSubscription(context, menuId: widget.menuId);
+      return;
+    }
+    if (_selectingId != null || _saving) return;
+    if (templateId == _theme) return;
     setState(() => _selectingId = templateId);
     final locale = ref.read(localeProvider);
     final s = AppStrings(locale);
+    final previousTheme = _theme;
     try {
       await ref.read(menusRepositoryProvider).updateMenu(widget.menuId, {
         'theme': templateId,
       });
       setState(() => _theme = templateId);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('designTemplateSaved'))),
-        );
+        EnsmenuNotification.success(context, s.t('designTemplateSaved'));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        setState(() => _theme = previousTheme);
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _selectingId = null);
@@ -132,12 +163,14 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
   }
 
   Future<void> _openCustomize(MenuTemplateInfo template) async {
+    if (_isThemeLocked(template.id)) {
+      navigateToProSubscription(context, menuId: widget.menuId);
+      return;
+    }
     if (!template.canEdit) {
       final locale = ref.read(localeProvider);
       final s = AppStrings(locale);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('designNotEditable'))),
-      );
+      EnsmenuNotification.warning(context, s.t('designNotEditable'));
       return;
     }
 
@@ -146,13 +179,25 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
       if (template.id != _theme) {
         await _selectTemplate(template.id);
       }
-      if (mounted) setState(() => _customizingSlug = template.slug);
+      if (mounted) {
+        setState(() {
+          _customizingSlug = template.slug;
+          _originalCustomizationPayload = null;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final panel = _customizeKey.currentState;
+          if (!mounted || panel == null) return;
+          _originalCustomizationPayload =
+              Map<String, dynamic>.from(panel.buildSavePayload());
+        });
+      }
     } finally {
       if (mounted) setState(() => _customizeLoadingSlug = null);
     }
   }
 
   Future<void> _saveCustomization() async {
+    if (_saving) return;
     if (_customizeKey.currentState == null) return;
     if (_customizeKey.currentState!.hasInvalidEnglishContent()) return;
     if (!_customizeKey.currentState!.validateColors()) return;
@@ -163,70 +208,41 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
     final s = AppStrings(locale);
     try {
       final payload = _customizeKey.currentState!.buildSavePayload();
+      if (mutationPayloadEquals(payload, _originalCustomizationPayload)) {
+        if (mounted) {
+          setState(() => _customizingSlug = null);
+        }
+        return;
+      }
       await ref
           .read(menuCustomizationRepositoryProvider)
           .update(widget.menuId, payload);
       _primary = payload['primaryColor']?.toString() ?? _primary;
       _secondary = payload['secondaryColor']?.toString() ?? _secondary;
+      _heroTitleAr = payload['heroTitleAr']?.toString() ?? _heroTitleAr;
+      _heroTitleEn = payload['heroTitleEn']?.toString() ?? _heroTitleEn;
+      _heroSubtitleAr =
+          payload['heroSubtitleAr']?.toString() ?? _heroSubtitleAr;
+      _heroSubtitleEn =
+          payload['heroSubtitleEn']?.toString() ?? _heroSubtitleEn;
+      _originalCustomizationPayload = Map<String, dynamic>.from(payload);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('designCustomizationSaved'))),
-        );
+        EnsmenuNotification.success(context, s.t('designCustomizationSaved'));
         setState(() => _customizingSlug = null);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  Widget _buildCarousel(String locale, {double? maxCardHeight}) {
-    return AnimatedBuilder(
-      animation: _pageController,
-      builder: (context, child) {
-        return PageView.builder(
-          controller: _pageController,
-          itemCount: _templates.length,
-          padEnds: true,
-          itemBuilder: (context, index) {
-            final template = _templates[index];
-            double scale = 1;
-            if (_pageController.hasClients) {
-              final page = _pageController.page ?? index.toDouble();
-              final diff = (page - index).abs();
-              scale = 1 - (diff * 0.05).clamp(0, 0.05);
-            }
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: DesignTemplateCard(
-                template: template,
-                locale: locale,
-                isActive: template.id == _theme,
-                scale: scale,
-                maxCardHeight: maxCardHeight,
-                selectingId: _selectingId,
-                customizeLoadingSlug: _customizeLoadingSlug,
-                onSelect: () => _selectTemplate(template.id),
-                onPreview: () => _openPreview(template),
-                onCustomize: () => _openCustomize(template),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   Widget _buildBrowseBody(String locale) {
     final s = AppStrings(locale);
     final isRtl = locale == 'ar';
-    final carouselHeight = designCarouselHeight(context);
-    final landscape = isLandscapeLayout(context);
+    final templates = _templates;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,36 +250,38 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
         Text(
           s.t('designSubtitle'),
           textAlign: isRtl ? TextAlign.right : TextAlign.left,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 13),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            fontSize: 13,
+            height: 1.45,
+            color: AppColors.textSecondary,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: AppColors.pageBackground.withValues(alpha: 0.85),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
-          ),
-          child: Column(
-            children: [
-              SizedBox(
-                height: carouselHeight,
-                child: _buildCarousel(
-                  locale,
-                  maxCardHeight: landscape ? carouselHeight : null,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                s.t('designSwipeHint'),
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.textSubtle,
-                ),
-              ),
-            ],
-          ),
-        ),
+        if (templates.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+            child: Text(
+              s.t('designTemplateHelper'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          )
+        else
+          for (var i = 0; i < templates.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.md),
+            DesignTemplateCard(
+              key: templates[i].id == _theme ? _activeCardKey : null,
+              template: templates[i],
+              locale: locale,
+              isActive: templates[i].id == _theme,
+              locked: _isThemeLocked(templates[i].id),
+              selectingId: _selectingId,
+              customizeLoadingSlug: _customizeLoadingSlug,
+              onSelect: () => _selectTemplate(templates[i].id),
+              onPreview: () => _openPreview(templates[i]),
+              onCustomize: () => _openCustomize(templates[i]),
+            ),
+          ],
       ],
     );
   }
@@ -341,10 +359,9 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          s.t('designCustomizeTitle').replaceAll(
-            '{name}',
-            template.localizedName(locale),
-          ),
+          s
+              .t('designCustomizeTitle')
+              .replaceAll('{name}', template.localizedName(locale)),
           textAlign: isRtl ? TextAlign.right : TextAlign.left,
           style: const TextStyle(
             fontSize: 22,
@@ -378,7 +395,8 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
           initialHeroSubtitleAr: _heroSubtitleAr,
           initialHeroSubtitleEn: _heroSubtitleEn,
           saveLoading: _saving,
-          onSave: _saving ||
+          onSave:
+              _saving ||
                   (_customizeKey.currentState?.hasInvalidEnglishContent() ??
                       false) ||
                   (_customizeKey.currentState?.hasInvalidColors() ?? false)
@@ -390,24 +408,52 @@ class _MenuDesignScreenState extends ConsumerState<MenuDesignScreen> {
     );
   }
 
+  Widget _buildErrorBody(AppStrings s) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _loadError ?? s.t('retry'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton(onPressed: _load, child: Text(s.t('retry'))),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final s = AppStrings(locale);
-    final customizingTemplate =
-        _customizingSlug != null ? _templateBySlug(_customizingSlug!) : null;
+    final customizingTemplate = _customizingSlug != null
+        ? _templateBySlug(_customizingSlug!)
+        : null;
     final isCustomizing =
         customizingTemplate != null && customizingTemplate.canEdit;
+
+    Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    } else if (_loadError != null && !isCustomizing) {
+      body = _buildErrorBody(s);
+    } else if (isCustomizing) {
+      body = _buildCustomizeBody(locale, customizingTemplate);
+    } else {
+      body = _buildBrowseBody(locale);
+    }
 
     return FormScreenScaffold(
       title: s.t('designTitle'),
       fallbackRoute: '/menus/${widget.menuId}/more',
       bodyMaxWidth: isCustomizing ? designCustomizeMaxWidth(context) : null,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-          : isCustomizing
-              ? _buildCustomizeBody(locale, customizingTemplate)
-              : _buildBrowseBody(locale),
+      body: body,
     );
   }
 }

@@ -1,19 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/menu/staff_form_validation.dart';
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/live_form_validation.dart';
+import '../../../core/utils/mutation_payload.dart';
+import '../../../shared/models/menu.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../theme/app_theme.dart';
+import '../data/account_staff_repository.dart';
 import '../data/staff_repository.dart';
+import '../data/staff_roles_repository.dart';
 
+/// [menus] is the account's full menu list — the grant picker source.
 Future<bool?> showStaffFormSheet(
   BuildContext context, {
-  required int menuId,
+  required List<MenuModel> menus,
   MenuStaffMember? member,
 }) {
   return showModalBottomSheet<bool>(
@@ -24,7 +31,7 @@ Future<bool?> showStaffFormSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (_) => StaffFormSheet(menuId: menuId, member: member),
+    builder: (_) => StaffFormSheet(menus: menus, member: member),
   );
 }
 
@@ -46,9 +53,9 @@ _PasswordStrength _evaluatePasswordStrength(String password) {
 }
 
 class StaffFormSheet extends ConsumerStatefulWidget {
-  const StaffFormSheet({super.key, required this.menuId, this.member});
+  const StaffFormSheet({super.key, required this.menus, this.member});
 
-  final int menuId;
+  final List<MenuModel> menus;
   final MenuStaffMember? member;
 
   @override
@@ -70,12 +77,21 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
   late final TextEditingController _email;
   late final TextEditingController _password;
   late final TextEditingController _confirmPassword;
-  late String _role;
+  int? _roleId;
+  late final Set<int> _selectedMenuIds;
+  late final List<int> _initialMenuIds;
+
+  /// Set when the owner tries to remove the only remaining grant.
+  bool _lastMenuBlocked = false;
   late bool _isActive;
   bool _saving = false;
   bool _saveSuccess = false;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  List<StaffRole> _roles = const [];
+  bool _loadingRoles = true;
+  String? _rolesError;
+  Map<String, dynamic>? _originalPayload;
 
   bool get _isEdit => widget.member != null;
 
@@ -95,6 +111,7 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
       passwordMismatch: s.t('staffPasswordMismatch'),
       confirmWithoutPassword: s.t('staffConfirmWithoutPassword'),
       confirmRequired: s.t('staffConfirmRequired'),
+      menuIdsRequired: s.t('staffMenusRequired'),
     );
   }
 
@@ -102,12 +119,13 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
     if (_saving || _saveSuccess) return false;
     return isStaffFormValid(
       messages: _messages(s),
-      role: _role,
+      roleId: _roleId,
       isEdit: _isEdit,
       name: _name.text,
       email: _email.text,
       password: _password.text,
       confirmPassword: _confirmPassword.text,
+      menuIds: _selectedMenuIds,
     );
   }
 
@@ -122,20 +140,66 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
     _email = TextEditingController(text: widget.member?.email ?? '');
     _password = TextEditingController();
     _confirmPassword = TextEditingController();
-    _role = normalizeStaffRole(widget.member?.role);
+    _roleId = widget.member?.roleId;
     _isActive = widget.member?.isActive ?? true;
-    attachLiveFormListeners(
-      [_name, _email, _password, _confirmPassword],
-      _onFormChanged,
+    _initialMenuIds = List<int>.unmodifiable(
+      widget.member?.menuIds ?? const <int>[],
     );
+    _selectedMenuIds = {..._initialMenuIds};
+    if (!_isEdit && widget.menus.length == 1) {
+      _selectedMenuIds.add(widget.menus.first.id);
+    }
+    if (_isEdit) {
+      _originalPayload = buildStaffPayload(
+        name: widget.member!.name,
+        isActive: widget.member!.isActive,
+        roleId: widget.member!.roleId,
+        menuIds: _initialMenuIds,
+        email: widget.member!.email,
+      );
+    }
+    attachLiveFormListeners([
+      _name,
+      _email,
+      _password,
+      _confirmPassword,
+    ], _onFormChanged);
+    _loadRoles();
+  }
+
+  Future<void> _loadRoles() async {
+    setState(() {
+      _loadingRoles = true;
+      _rolesError = null;
+    });
+    try {
+      final roles = await ref.read(staffRolesRepositoryProvider).fetchRoles();
+      if (!mounted) return;
+      setState(() {
+        _roles = roles;
+        _loadingRoles = false;
+        if (_roleId == null && roles.length == 1) {
+          _roleId = roles.first.id;
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadingRoles = false;
+          _rolesError = e.toString();
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
-    detachLiveFormListeners(
-      [_name, _email, _password, _confirmPassword],
-      _onFormChanged,
-    );
+    detachLiveFormListeners([
+      _name,
+      _email,
+      _password,
+      _confirmPassword,
+    ], _onFormChanged);
     _nameFocus.dispose();
     _emailFocus.dispose();
     _passwordFocus.dispose();
@@ -196,15 +260,30 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
       final payload = buildStaffPayload(
         name: _name.text,
         isActive: _isActive,
-        role: _role,
+        roleId: _roleId,
+        menuIds: _selectedMenuIds,
         email: _email.text,
         password: _password.text,
       );
-      final repo = ref.read(staffRepositoryProvider);
+      final repo = ref.read(accountStaffRepositoryProvider);
       if (_isEdit) {
-        await repo.updateStaff(widget.menuId, widget.member!.id, body: payload);
+        if (mutationPayloadEquals(payload, _originalPayload)) {
+          if (!mounted) return;
+          setState(() {
+            _saving = false;
+            _saveSuccess = true;
+          });
+          await Future<void>.delayed(const Duration(milliseconds: 520));
+          if (mounted) Navigator.of(context).pop(true);
+          return;
+        }
+        await repo.updateStaff(
+          widget.member!.id,
+          body: payload,
+          previousMenuIds: _initialMenuIds,
+        );
       } else {
-        await repo.createStaff(widget.menuId, body: payload);
+        await repo.createStaff(body: payload);
       }
       if (!mounted) return;
       setState(() {
@@ -215,12 +294,166 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
         setState(() => _saving = false);
       }
     }
+  }
+
+  Future<void> _openManageRoles() async {
+    Navigator.of(context).pop(false);
+    context.push('/staff/roles');
+  }
+
+  void _toggleMenu(int menuId, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedMenuIds.add(menuId);
+        _lastMenuBlocked = false;
+        return;
+      }
+      // Upstream rejects an empty grant set, so keep the last menu selected.
+      if (_selectedMenuIds.length <= 1) {
+        _lastMenuBlocked = true;
+        return;
+      }
+      _selectedMenuIds.remove(menuId);
+      _lastMenuBlocked = false;
+    });
+  }
+
+  Widget _buildMenuPicker(BuildContext context, AppStrings s, String locale) {
+    if (widget.menus.isEmpty) {
+      return Text(
+        s.t('staffNoMenusAvailable'),
+        style: const TextStyle(
+          fontSize: 12,
+          color: AppColors.textSecondary,
+          height: 1.4,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final menu in widget.menus)
+          CheckboxListTile(
+            value: _selectedMenuIds.contains(menu.id),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(
+              menu.localizedName(locale),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              menu.slug,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppColors.textSubtle),
+            ),
+            onChanged: _saving || _saveSuccess
+                ? null
+                : (value) => _toggleMenu(menu.id, value == true),
+          ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          s
+              .t('staffMenusSelectedCount')
+              .replaceAll('{count}', '${_selectedMenuIds.length}')
+              .replaceAll('{total}', '${widget.menus.length}'),
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+        if (_lastMenuBlocked) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            s.t('staffMenusLastOneBlocked'),
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.error,
+              height: 1.35,
+            ),
+          ),
+        ] else if (_selectedMenuIds.isEmpty) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            s.t('staffMenusRequired'),
+            style: const TextStyle(fontSize: 11.5, color: AppColors.error),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRolePicker(BuildContext context, AppStrings s, String locale) {
+    if (_loadingRoles) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    if (_rolesError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _rolesError!,
+            style: const TextStyle(fontSize: 12, color: AppColors.error),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppSecondaryButton(label: s.t('retry'), onPressed: _loadRoles),
+        ],
+      );
+    }
+    if (_roles.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            s.t('staffRolesEmptyHint'),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppSecondaryButton(
+            label: s.t('staffManageRoles'),
+            onPressed: _openManageRoles,
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        for (final role in _roles) ...[
+          _StaffRoleCard(
+            title: role.displayName(locale),
+            description: s
+                .t('staffRolePermissionsCount')
+                .replaceAll('{count}', '${role.permissions.length}'),
+            icon: Icons.badge_outlined,
+            selected: _roleId == role.id,
+            accent: AppColors.primary,
+            onTap: () {
+              setState(() => _roleId = role.id);
+              _formKey.currentState?.validate();
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: _openManageRoles,
+            icon: const Icon(Icons.tune_rounded, size: 16),
+            label: Text(s.t('staffManageRoles')),
+          ),
+        ),
+      ],
+    );
   }
 
   String _passwordHint(AppStrings s) {
@@ -309,7 +542,9 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
-                        _isEdit ? Icons.badge_outlined : Icons.person_add_alt_1_rounded,
+                        _isEdit
+                            ? Icons.badge_outlined
+                            : Icons.person_add_alt_1_rounded,
                         color: AppColors.accentPurple.withValues(alpha: 0.9),
                         size: 24,
                       ),
@@ -321,7 +556,8 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                         children: [
                           Text(
                             _isEdit ? s.t('editStaffTitle') : s.t('addStaff'),
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.textPrimary,
@@ -331,7 +567,8 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                           const SizedBox(height: 4),
                           Text(
                             s.t('staffFormSubtitle'),
-                            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
                                   fontSize: 13,
                                   color: AppColors.textSecondary,
                                   height: 1.4,
@@ -367,33 +604,14 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                         title: s.t('staffFormSectionRole'),
                         subtitle: s.t('staffRoleJobLabel'),
                         leadingIcon: Icons.work_outline_rounded,
-                        child: Column(
-                          children: [
-                            _StaffRoleCard(
-                              title: s.t('staffRoleWaiter'),
-                              description: s.t('staffRoleWaiterDesc'),
-                              icon: Icons.room_service_outlined,
-                              selected: _role == 'waiter',
-                              accent: AppColors.primary,
-                              onTap: () {
-                                setState(() => _role = normalizeStaffRole('waiter'));
-                                _formKey.currentState?.validate();
-                              },
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            _StaffRoleCard(
-                              title: s.t('staffRoleCashier'),
-                              description: s.t('staffRoleCashierDesc'),
-                              icon: Icons.point_of_sale_outlined,
-                              selected: _role == 'cashier',
-                              accent: AppColors.primaryDark,
-                              onTap: () {
-                                setState(() => _role = normalizeStaffRole('cashier'));
-                                _formKey.currentState?.validate();
-                              },
-                            ),
-                          ],
-                        ),
+                        child: _buildRolePicker(context, s, locale),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      FormSectionCard(
+                        title: s.t('staffMenusSectionTitle'),
+                        subtitle: s.t('staffMenusSectionSubtitle'),
+                        leadingIcon: Icons.restaurant_menu_rounded,
+                        child: _buildMenuPicker(context, s, locale),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       FormSectionCard(
@@ -410,7 +628,8 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                               hint: s.t('staffNamePlaceholder'),
                               textInputAction: TextInputAction.next,
                               textCapitalization: TextCapitalization.words,
-                              onFieldSubmitted: (_) => _emailFocus.requestFocus(),
+                              onFieldSubmitted: (_) =>
+                                  _emailFocus.requestFocus(),
                               validator: (v) => validateStaffName(v, messages),
                             ),
                             const SizedBox(height: AppSpacing.md),
@@ -426,8 +645,11 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                               autocorrect: false,
                               enableSuggestions: false,
                               textDirection: TextDirection.ltr,
-                              textAlign: isRtl ? TextAlign.right : TextAlign.left,
-                              onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+                              textAlign: isRtl
+                                  ? TextAlign.right
+                                  : TextAlign.left,
+                              onFieldSubmitted: (_) =>
+                                  _passwordFocus.requestFocus(),
                               validator: (v) => validateStaffEmail(
                                 v,
                                 messages,
@@ -474,7 +696,8 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                                     ? s.t('showPassword')
                                     : s.t('hidePassword'),
                               ),
-                              onFieldSubmitted: (_) => _confirmFocus.requestFocus(),
+                              onFieldSubmitted: (_) =>
+                                  _confirmFocus.requestFocus(),
                               validator: (v) => validateStaffPassword(
                                 v,
                                 messages,
@@ -487,7 +710,9 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                                 activeBars: _strengthBars(strength),
                                 color: _strengthColor(strength),
                                 label: _strengthLabel(s, strength),
-                                strengthLabel: s.t('staffPasswordStrengthLabel'),
+                                strengthLabel: s.t(
+                                  'staffPasswordStrengthLabel',
+                                ),
                               ),
                             ],
                             const SizedBox(height: AppSpacing.md),
@@ -558,7 +783,9 @@ class _StaffFormSheetState extends ConsumerState<StaffFormSheet> {
                 decoration: BoxDecoration(
                   color: AppColors.background.withValues(alpha: 0.98),
                   border: Border(
-                    top: BorderSide(color: AppColors.border.withValues(alpha: 0.8)),
+                    top: BorderSide(
+                      color: AppColors.border.withValues(alpha: 0.8),
+                    ),
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -639,7 +866,9 @@ class _StaffRoleCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? accent.withValues(alpha: 0.45) : AppColors.border,
+              color: selected
+                  ? accent.withValues(alpha: 0.45)
+                  : AppColors.border,
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -669,19 +898,19 @@ class _StaffRoleCard extends StatelessWidget {
                     Text(
                       title,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: selected ? accent : AppColors.textPrimary,
-                          ),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? accent : AppColors.textPrimary,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       description,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                            height: 1.4,
-                          ),
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),
@@ -700,7 +929,11 @@ class _StaffRoleCard extends StatelessWidget {
                   ),
                 ),
                 child: selected
-                    ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      )
                     : null,
               ),
             ],
@@ -734,9 +967,7 @@ class _PasswordStrengthMeter extends StatelessWidget {
             final active = index < activeBars;
             return Expanded(
               child: Padding(
-                padding: EdgeInsetsDirectional.only(
-                  end: index < 3 ? 6 : 0,
-                ),
+                padding: EdgeInsetsDirectional.only(end: index < 3 ? 6 : 0),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   height: 4,
@@ -754,10 +985,10 @@ class _PasswordStrengthMeter extends StatelessWidget {
           Text(
             '$strengthLabel: $label',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
           ),
         ],
       ],
@@ -782,7 +1013,9 @@ class _PasswordMatchHint extends StatelessWidget {
     return Row(
       children: [
         Icon(
-          matches ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
+          matches
+              ? Icons.check_circle_outline_rounded
+              : Icons.error_outline_rounded,
           size: 16,
           color: color,
         ),
@@ -791,10 +1024,10 @@ class _PasswordMatchHint extends StatelessWidget {
           child: Text(
             matches ? matchText : noMatchText,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
           ),
         ),
       ],

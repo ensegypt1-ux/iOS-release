@@ -20,9 +20,6 @@ String get uploadAssetHost {
   return base;
 }
 
-/// API origin without `/api` suffix — used for legacy fallbacks only.
-String get apiAssetHost => uploadAssetHost;
-
 String? _resolveUploadsPath(String trimmed, String baseHost) {
   final index = trimmed.indexOf('/uploads/');
   if (index == -1) return null;

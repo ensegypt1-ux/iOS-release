@@ -21,7 +21,9 @@ import '../providers/subscription_providers.dart';
 import '../providers/voucher_providers.dart';
 import '../screens/payment_checkout_screen.dart';
 import '../screens/payment_result_screen.dart';
+import '../utils/extra_menu_pricing.dart';
 import '../utils/format_egp_price.dart';
+import '../utils/payment_callback_security.dart';
 import '../utils/phone_payment_format.dart';
 import '../utils/pro_pricing_resolver.dart';
 import '../widgets/compact_current_plan_chip.dart';
@@ -33,9 +35,12 @@ import '../widgets/pricing_pro_conversion_card.dart';
 import '../widgets/pricing_screen_header.dart';
 import '../widgets/pro_billing_toggle.dart';
 import '../widgets/subscription_compact_cta.dart';
+import '../widgets/subscription_extra_menus_section.dart';
+import '../widgets/subscription_progress_card.dart';
 import '../widgets/subscription_ui_tokens.dart';
 import '../widgets/subscription_voucher_section.dart';
 import '../../../core/subscription/subscription_gate.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 
 /// Owner subscription / pricing screen.
 class SubscriptionScreen extends ConsumerStatefulWidget {
@@ -55,6 +60,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
   VoucherValidationResult? _voucherValidation;
   bool _voucherChecking = false;
   bool _voucherRedeemLoading = false;
+  int _extraMenusQuantity = 1;
+  bool _extraMenusLoading = false;
+  bool _downgradeLoading = false;
 
   @override
   void initState() {
@@ -100,10 +108,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     );
     setState(() => _voucherChecking = true);
     try {
-      final result = await ref.read(voucherRepositoryProvider).validateVoucher(
-            code: code,
-            billingCycle: billing,
-          );
+      final result = await ref
+          .read(voucherRepositoryProvider)
+          .validateVoucher(code: code, billingCycle: billing);
       if (!mounted) return;
 
       if (result == null) {
@@ -178,10 +185,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
   }
 
   bool get _hasDurationVoucher =>
-      _appliedVoucherCode != null && _voucherValidation?.voucher.isDuration == true;
+      _appliedVoucherCode != null &&
+      _voucherValidation?.voucher.isDuration == true;
 
   bool get _hasDiscountVoucher =>
-      _appliedVoucherCode != null && _voucherValidation?.voucher.isDiscount == true;
+      _appliedVoucherCode != null &&
+      _voucherValidation?.voucher.isDiscount == true;
 
   void _onBillingChange(ProBillingChoice choice) {
     setState(() {
@@ -217,24 +226,25 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
 
     final expectedAmount = _hasDiscountVoucher
         ? (_voucherValidation?.discountedPrice?.toDouble() ??
-            pricing.checkoutAmountFor(_proBillingChoice))
+              pricing.checkoutAmountFor(_proBillingChoice))
         : pricing.checkoutAmountFor(_proBillingChoice);
 
     setState(() => _payLoading = true);
     try {
       final voucherCode = _hasDiscountVoucher ? _appliedVoucherCode : null;
-      final result =
-          await ref.read(paymentRepositoryProvider).initiateProSubscription(
-                billing: _proBillingChoice,
-                name: name,
-                mobile: phone,
-                email: paymentEmailForGateway(
-                  email: freshUser.email,
-                  userId: freshUser.id,
-                  phone: freshUser.phoneNumber,
-                ),
-                voucherCode: voucherCode,
-              );
+      final result = await ref
+          .read(paymentRepositoryProvider)
+          .initiateProSubscription(
+            billing: _proBillingChoice,
+            name: name,
+            mobile: phone,
+            email: paymentEmailForGateway(
+              email: freshUser.email,
+              userId: freshUser.id,
+              phone: freshUser.phoneNumber,
+            ),
+            voucherCode: voucherCode,
+          );
 
       if (!mounted) return;
 
@@ -271,11 +281,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
         return;
       }
 
-      final checkoutUrl = result.redirectUrl?.trim();
-      if (checkoutUrl == null || checkoutUrl.isEmpty) {
-        showPremiumToast(context, s.t('paymentResultFailed'));
+      if (!isValidProCheckoutResult(result)) {
+        showPremiumToast(context, s.t('paymentCheckoutInvalidResponse'));
         return;
       }
+
+      final checkoutUrl = result.redirectUrl!.trim();
 
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -287,7 +298,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       );
 
       if (mounted) {
-        ref.invalidate(subscriptionPageDataProvider);
+        // Returning from the external checkout can mean the plan changed, so
+        // reload the user too — feature gates read capabilities from it.
+        try {
+          await ref.read(authControllerProvider.notifier).refreshUser();
+        } catch (_) {}
+        if (mounted) ref.invalidate(subscriptionPageDataProvider);
       }
     } catch (e) {
       if (mounted) {
@@ -295,6 +311,116 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       }
     } finally {
       if (mounted) setState(() => _payLoading = false);
+    }
+  }
+
+  Future<void> _buyExtraMenus() async {
+    if (_extraMenusLoading) return;
+    final s = AppStrings(ref.read(localeProvider));
+    final user = ref.read(authControllerProvider).user;
+    if (user == null) return;
+
+    if (!context.mounted) return;
+    final gateOk = await showPhoneVerificationForPayment(context, ref);
+    if (!gateOk || !mounted) return;
+
+    final freshUser = ref.read(authControllerProvider).user;
+    if (freshUser == null) return;
+
+    final name = freshUser.name.trim();
+    final phone = formatPhoneForPaymentGateway(
+      freshUser.phoneNumber?.trim() ?? '',
+    );
+    if (name.isEmpty || phone.isEmpty) {
+      if (!mounted) return;
+      showPremiumToast(context, s.t('payProError'));
+      return;
+    }
+
+    setState(() => _extraMenusLoading = true);
+    try {
+      final result = await ref
+          .read(paymentRepositoryProvider)
+          .purchaseExtraMenus(
+            quantity: _extraMenusQuantity,
+            name: name,
+            mobile: phone,
+            email: paymentEmailForGateway(
+              email: freshUser.email,
+              userId: freshUser.id,
+              phone: freshUser.phoneNumber,
+            ),
+          );
+      if (!mounted) return;
+
+      if (!isValidExtraMenusCheckoutResult(result)) {
+        showPremiumToast(context, s.t('paymentCheckoutInvalidResponse'));
+        return;
+      }
+
+      final checkoutUrl = result.redirectUrl!.trim();
+
+      // Clear purchase loading before opening checkout (web parity).
+      setState(() => _extraMenusLoading = false);
+
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PaymentCheckoutScreen(
+            checkoutUrl: checkoutUrl,
+            orderId: result.orderId,
+          ),
+        ),
+      );
+
+      if (mounted) {
+        await ref.read(authControllerProvider.notifier).refreshUser();
+        ref.invalidate(subscriptionPageDataProvider);
+      }
+    } catch (e) {
+      if (mounted) showPremiumToast(context, e.toString());
+    } finally {
+      if (mounted && _extraMenusLoading) {
+        setState(() => _extraMenusLoading = false);
+      }
+    }
+  }
+
+  Future<void> _downgradeToFree() async {
+    if (_downgradeLoading) return;
+    final s = AppStrings(ref.read(localeProvider));
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.t('downgradeToFreeTitle')),
+        content: Text(s.t('downgradeToFreeConfirmMessage')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.t('downgradeToFreeAction')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _downgradeLoading = true);
+    try {
+      await ref.read(subscriptionRepositoryProvider).downgradeToFree();
+      if (!mounted) return;
+      await ref.read(authControllerProvider.notifier).refreshUser();
+      ref.invalidate(subscriptionPageDataProvider);
+      if (!mounted) return;
+      EnsmenuNotification.success(context, s.t('downgradeToFreeSuccess'));
+    } catch (e) {
+      if (mounted) EnsmenuNotification.error(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _downgradeLoading = false);
     }
   }
 
@@ -329,29 +455,32 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
           ),
           data: (data) {
             final subscription = data.subscription;
-            final currentPlanName = subscription?.resolvedPlanName ??
+            final currentPlanName =
+                subscription?.resolvedPlanName ??
                 ref.read(authControllerProvider).user?.subscription?.planName ??
                 '';
             final currentPlanKey = currentPlanName.toLowerCase().trim();
             final isCurrentPro = currentPlanKey == 'pro';
             final canUpgrade = !isCurrentPro;
             final isFreeUser = isFreePlanFromDetails(
-              planId: subscription?.planId ??
+              planId:
+                  subscription?.planId ??
                   ref.read(authControllerProvider).user?.subscription?.planId,
               planName: currentPlanName,
             );
             final voucherBillingKey =
                 _billingChoiceForVoucher(
-                          isProUser: isCurrentPro,
-                          canUpgradeToPro: canUpgrade,
-                          subscription: subscription,
-                        ) ==
-                        ProBillingChoice.monthly
-                    ? 'monthly'
-                    : 'yearly';
+                      isProUser: isCurrentPro,
+                      canUpgradeToPro: canUpgrade,
+                      subscription: subscription,
+                    ) ==
+                    ProBillingChoice.monthly
+                ? 'monthly'
+                : 'yearly';
 
-            final proMatches =
-                data.plans.where((p) => p.nameKey == 'pro').toList();
+            final proMatches = data.plans
+                .where((p) => p.nameKey == 'pro')
+                .toList();
             final pro = proMatches.isEmpty ? null : proMatches.first;
             final pricing = ResolvedProPricing.fromPlan(
               pro,
@@ -391,78 +520,118 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                             child: ResponsiveContent(
                               maxWidth: formContentMaxWidth(context),
                               child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                PricingScreenHeader(s: s),
-                                const SizedBox(height: SubSpacing.sm),
-                                CompactCurrentPlanChip(
-                                  planName: currentPlanName,
-                                  status: subscription?.status,
-                                  s: s,
-                                ),
-                                const SizedBox(height: SubSpacing.sm),
-                                SubscriptionVoucherSection(
-                                  s: s,
-                                  billingCycle: voucherBillingKey,
-                                  isProUser: isCurrentPro,
-                                  canUpgradeToPro: canUpgrade,
-                                  appliedCode: _appliedVoucherCode,
-                                  validation: _voucherValidation,
-                                  checking: _voucherChecking,
-                                  redeemLoading: _voucherRedeemLoading,
-                                  disabled: _payLoading,
-                                  onApply: (code) => _applyVoucher(
-                                    code,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  PricingScreenHeader(s: s),
+                                  const SizedBox(height: SubSpacing.sm),
+                                  CompactCurrentPlanChip(
+                                    planName: currentPlanName,
+                                    status: subscription?.status,
+                                    s: s,
+                                  ),
+                                  if (isCurrentPro) ...[
+                                    const SizedBox(height: SubSpacing.sm),
+                                    SubscriptionProgressCard(
+                                      s: s,
+                                      locale: locale,
+                                      subscription: subscription,
+                                    ),
+                                    const SizedBox(height: SubSpacing.md),
+                                    SubscriptionExtraMenusCard(
+                                      s: s,
+                                      // Authoritative display price:
+                                      // GET /owner/user/subscription (not /auth/me).
+                                      unitPrice: resolveExtraMenuUnitPrice(
+                                        subscription?.extraMenuPrice,
+                                      ),
+                                      currentExtraMenus:
+                                          subscription?.extraMenus ??
+                                          ref
+                                              .watch(authControllerProvider)
+                                              .user
+                                              ?.subscription
+                                              ?.extraMenus ??
+                                          0,
+                                      quantity: _extraMenusQuantity,
+                                      onQuantityChanged: (q) => setState(
+                                        () => _extraMenusQuantity = q,
+                                      ),
+                                      onBuy: _buyExtraMenus,
+                                      isLoading: _extraMenusLoading,
+                                    ),
+                                  ],
+                                  const SizedBox(height: SubSpacing.sm),
+                                  SubscriptionVoucherSection(
+                                    s: s,
+                                    billingCycle: voucherBillingKey,
                                     isProUser: isCurrentPro,
                                     canUpgradeToPro: canUpgrade,
-                                    subscription: subscription,
+                                    appliedCode: _appliedVoucherCode,
+                                    validation: _voucherValidation,
+                                    checking: _voucherChecking,
+                                    redeemLoading: _voucherRedeemLoading,
+                                    disabled: _payLoading,
+                                    onApply: (code) => _applyVoucher(
+                                      code,
+                                      isProUser: isCurrentPro,
+                                      canUpgradeToPro: canUpgrade,
+                                      subscription: subscription,
+                                    ),
+                                    onClear: _clearVoucher,
+                                    onRedeemDuration: _redeemDurationVoucher,
                                   ),
-                                  onClear: _clearVoucher,
-                                  onRedeemDuration: _redeemDurationVoucher,
-                                ),
-                                const SizedBox(height: SubSpacing.sm),
-                                PricingProConversionCard(
-                                  s: s,
-                                  pricing: pricing,
-                                  highlightRows: highlights,
-                                  proBillingChoice: _proBillingChoice,
-                                  onProBillingChange: _onBillingChange,
-                                  isCurrentPro: isCurrentPro,
-                                  canUpgrade: canUpgrade,
-                                  featuresExpanded: _featuresExpanded,
-                                  voucherDiscountedPrice: voucherDiscounted,
-                                  voucherOriginalPrice: voucherOriginal,
-                                  onViewAllFeatures: () {
-                                    setState(
-                                      () => _featuresExpanded = !_featuresExpanded,
-                                    );
-                                  },
-                                ),
-                                if (_featuresExpanded) ...[
-                                  const SizedBox(height: SubSpacing.md),
-                                  PricingComparisonTable(
+                                  const SizedBox(height: SubSpacing.sm),
+                                  PricingProConversionCard(
                                     s: s,
-                                    rows: comparisonRows,
-                                    currentPlanKey: currentPlanKey,
+                                    pricing: pricing,
+                                    highlightRows: highlights,
+                                    proBillingChoice: _proBillingChoice,
+                                    onProBillingChange: _onBillingChange,
+                                    isCurrentPro: isCurrentPro,
+                                    canUpgrade: canUpgrade,
+                                    featuresExpanded: _featuresExpanded,
+                                    voucherDiscountedPrice: voucherDiscounted,
+                                    voucherOriginalPrice: voucherOriginal,
+                                    onViewAllFeatures: () {
+                                      setState(
+                                        () => _featuresExpanded =
+                                            !_featuresExpanded,
+                                      );
+                                    },
                                   ),
-                                  const SizedBox(height: SubSpacing.md),
-                                  PricingCustomPlanCard(s: s),
+                                  if (_featuresExpanded) ...[
+                                    const SizedBox(height: SubSpacing.md),
+                                    PricingComparisonTable(
+                                      s: s,
+                                      rows: comparisonRows,
+                                      currentPlanKey: currentPlanKey,
+                                    ),
+                                    const SizedBox(height: SubSpacing.md),
+                                    PricingCustomPlanCard(s: s),
+                                  ],
+                                  if (isCurrentPro) ...[
+                                    const SizedBox(height: SubSpacing.md),
+                                    SubscriptionDowngradeCard(
+                                      s: s,
+                                      onDowngrade: _downgradeToFree,
+                                      isLoading: _downgradeLoading,
+                                    ),
+                                  ],
+                                  const SizedBox(height: SubSpacing.sm),
+                                  Text(
+                                    s.t('paymentNote'),
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: AppColors.textSubtle,
+                                          height: 1.35,
+                                          fontSize: 11,
+                                        ),
+                                  ),
                                 ],
-                                const SizedBox(height: SubSpacing.sm),
-                                Text(
-                                  s.t('paymentNote'),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                        color: AppColors.textSubtle,
-                                        height: 1.35,
-                                        fontSize: 11,
-                                      ),
-                                ),
-                              ],
-                            ),
+                              ),
                             ),
                           ),
                         ),
@@ -475,8 +644,8 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                     s: s,
                     introHint: pricing.showIntroFor(_proBillingChoice)
                         ? (_proBillingChoice == ProBillingChoice.monthly
-                            ? s.t('pricingStickyCtaHint')
-                            : s.t('pricingStickyCtaHintYearly'))
+                              ? s.t('pricingStickyCtaHint')
+                              : s.t('pricingStickyCtaHintYearly'))
                         : null,
                     onUpgrade: () => _startProUpgrade(pricing: pricing),
                     isLoading: _payLoading,
@@ -539,10 +708,10 @@ class _StickyUpgradeBar extends StatelessWidget {
                     child: Text(
                       introHint!,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.accentPurple,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
+                        color: AppColors.accentPurple,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                 SubscriptionCompactCta(
@@ -580,10 +749,7 @@ class _ErrorState extends StatelessWidget {
           children: [
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: SubSpacing.sm),
-            FilledButton(
-              onPressed: onRetry,
-              child: Text(retryLabel),
-            ),
+            FilledButton(onPressed: onRetry, child: Text(retryLabel)),
           ],
         ),
       ),

@@ -108,9 +108,9 @@ class _GooglePlayServicesDialogState extends State<_GooglePlayServicesDialog> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               s.t('googleSignInUseEmailInstead'),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
             ),
           ],
         ),

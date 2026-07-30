@@ -6,9 +6,11 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/image_search_query.dart';
 import '../../../core/utils/live_form_validation.dart';
+import '../../../core/utils/mutation_payload.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/ensmenu_loading_screen.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../shared/widgets/pexels_image_picker_sheet.dart';
 import '../../../shared/widgets/photo_picker_tile.dart';
@@ -17,18 +19,13 @@ import '../../auth/providers/auth_providers.dart';
 import '../../menus/menu_health/menu_owner_refresh.dart';
 
 class CategoryFormScreen extends ConsumerStatefulWidget {
-  const CategoryFormScreen({
-    super.key,
-    required this.menuId,
-    this.categoryId,
-  });
+  const CategoryFormScreen({super.key, required this.menuId, this.categoryId});
 
   final int menuId;
   final int? categoryId;
 
   @override
-  ConsumerState<CategoryFormScreen> createState() =>
-      _CategoryFormScreenState();
+  ConsumerState<CategoryFormScreen> createState() => _CategoryFormScreenState();
 }
 
 class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
@@ -41,6 +38,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
   bool _uploadingImage = false;
   bool _loading = false;
   bool _initialLoading = false;
+  Map<String, dynamic>? _originalPayload;
 
   bool get _isEdit => widget.categoryId != null;
 
@@ -66,24 +64,33 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
   Future<void> _loadCategory() async {
     setState(() => _initialLoading = true);
     try {
-      final cat = await ref.read(categoriesRepositoryProvider).fetchCategory(
-            menuId: widget.menuId,
-            categoryId: widget.categoryId!,
-          );
+      final cat = await ref
+          .read(categoriesRepositoryProvider)
+          .fetchCategory(menuId: widget.menuId, categoryId: widget.categoryId!);
       _nameEn.text = cat.nameEn;
       _nameAr.text = cat.nameAr;
       _isActive = cat.isActive;
       _remoteImageUrl = cat.image;
+      _originalPayload = _buildCategoryPayload(imageUrl: cat.image);
     } finally {
       if (mounted) setState(() => _initialLoading = false);
     }
   }
 
+  Map<String, dynamic> _buildCategoryPayload({String? imageUrl}) {
+    final url = (imageUrl ?? _remoteImageUrl)?.trim();
+    return <String, dynamic>{
+      'nameAr': _nameAr.text.trim(),
+      'nameEn': _nameEn.text.trim(),
+      'isActive': _isActive,
+      if (url != null && url.isNotEmpty) 'image': url,
+    };
+  }
+
   Future<String?> _uploadImageFile(String filePath) async {
-    final upload = await ref.read(uploadRepositoryProvider).uploadFile(
-          filePath: filePath,
-          type: 'categories',
-        );
+    final upload = await ref
+        .read(uploadRepositoryProvider)
+        .uploadFile(filePath: filePath, type: 'categories');
     final url = upload.url?.trim();
     if (url == null || url.isEmpty) {
       throw Exception('Upload did not return an image URL');
@@ -111,9 +118,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _uploadingImage = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     }
   }
@@ -151,6 +156,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
@@ -160,16 +166,15 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
         imageUrl = await _uploadImageFile(_localFilePath!);
       }
 
-      final payload = <String, dynamic>{
-        'nameAr': _nameAr.text.trim(),
-        'nameEn': _nameEn.text.trim(),
-        'isActive': _isActive,
-        if (imageUrl != null && imageUrl.isNotEmpty) 'image': imageUrl,
-      };
-
+      final payload = _buildCategoryPayload(imageUrl: imageUrl);
 
       int? savedCategoryId;
       if (_isEdit) {
+        if (mutationPayloadEquals(payload, _originalPayload)) {
+          savedCategoryId = widget.categoryId;
+          if (mounted) context.pop(savedCategoryId);
+          return;
+        }
         await ref.read(categoriesRepositoryProvider).updateCategory(
               widget.menuId,
               widget.categoryId!,
@@ -177,10 +182,9 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
             );
         savedCategoryId = widget.categoryId;
       } else {
-        savedCategoryId = await ref.read(categoriesRepositoryProvider).createCategory(
-              widget.menuId,
-              payload,
-            );
+        savedCategoryId = await ref
+            .read(categoriesRepositoryProvider)
+            .createCategory(widget.menuId, payload);
       }
 
       refreshMenuOwnerData(ref, widget.menuId);
@@ -188,9 +192,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
       if (mounted) context.pop(savedCategoryId);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _loading = false);

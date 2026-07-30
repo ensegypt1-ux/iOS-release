@@ -131,23 +131,37 @@ class ItemsRepository {
 
   Future<List<MenuItemModel>> fetchAllItems({
     required int menuId,
+    int? categoryId,
     String locale = 'ar',
     int pageLimit = 100,
   }) async {
+    final limit = pageLimit.clamp(1, 100);
     final all = <MenuItemModel>[];
+    final seen = <int>{};
     var page = 1;
     var totalPages = 1;
     do {
       final result = await fetchItems(
         menuId: menuId,
         page: page,
-        limit: pageLimit,
+        limit: limit,
+        categoryId: categoryId,
         locale: locale,
       );
-      all.addAll(result.items);
-      totalPages = result.pagination.totalPages;
+      for (final item in result.items) {
+        if (seen.add(item.id)) {
+          all.add(item);
+        }
+      }
+      totalPages = result.pagination.totalPages < 1
+          ? 1
+          : result.pagination.totalPages;
       page++;
     } while (page <= totalPages);
+    all.sort((a, b) {
+      final byOrder = a.sortOrder.compareTo(b.sortOrder);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
     return all;
   }
 }

@@ -45,8 +45,10 @@ class _MenuSearchBarState extends State<MenuSearchBar> {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: widget.hint,
-        prefixIcon:
-            const Icon(Icons.search_rounded, color: AppColors.textSecondary),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: AppColors.textSecondary,
+        ),
         suffixIcon: widget.controller.text.isEmpty
             ? null
             : IconButton(
@@ -72,8 +74,10 @@ class _MenuSearchBarState extends State<MenuSearchBar> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadii.input),
-          borderSide:
-              const BorderSide(color: AppColors.accentPurple, width: 1.5),
+          borderSide: const BorderSide(
+            color: AppColors.accentPurple,
+            width: 1.5,
+          ),
         ),
       ),
     );
@@ -120,9 +124,9 @@ class MenuEmptyState extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Text(
               title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontSize: 18,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontSize: 18),
               textAlign: TextAlign.center,
             ),
             if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
@@ -202,15 +206,12 @@ class HubNavTile extends StatelessWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: AppColors.textSubtle,
-          ),
+          Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
         ],
       ),
     );

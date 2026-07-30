@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/app_strings.dart';
+import '../../../core/network/api_error_utils.dart';
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/subscription/subscription_gate.dart';
 import '../../../features/auth/providers/auth_providers.dart';
+import '../../../shared/models/auth_user.dart';
 import '../../../shared/widgets/catalog_responsive.dart';
 import '../../../shared/widgets/dashboard/pro_upgrade_dialog.dart' show navigateToProSubscription;
 import '../../../shared/widgets/mobile_floating_add_button.dart' show AppBarAddAction;
@@ -30,10 +32,23 @@ class _MenuAdvertisementsScreenState
   bool _loading = true;
   String? _error;
 
-  bool get _isProLocked => isProFeatureLocked(
-        ref.read(authControllerProvider).user?.subscription,
-        ProFeatureKey.advertisements,
-      );
+  SubscriptionInfo? get _subscription =>
+      ref.read(authControllerProvider).user?.subscription;
+
+  int get _maxAds => resolveMaxAdsPerMenu(_subscription) ?? 0;
+
+  bool get _unlimitedAds => resolveMaxAdsPerMenu(_subscription) == null;
+
+  bool get _atAdsLimit =>
+      !canCreateAdvertisement(_subscription, currentCount: _ads.length);
+
+  /// Set when the API answers 403 `PRO_REQUIRED`/`PLAN_CAPABILITY_REQUIRED`,
+  /// so a stale local capability still ends up on the locked screen.
+  bool _capabilityDenied = false;
+
+  bool get _isLocked =>
+      _capabilityDenied ||
+      isProFeatureLocked(_subscription, ProFeatureKey.advertisements);
 
   @override
   void initState() {
@@ -42,11 +57,8 @@ class _MenuAdvertisementsScreenState
   }
 
   Future<void> _load() async {
-    if (_isProLocked) {
-      setState(() {
-        _loading = false;
-        _error = null;
-      });
+    if (_isLocked) {
+      setState(() => _loading = false);
       return;
     }
     setState(() {
@@ -63,16 +75,24 @@ class _MenuAdvertisementsScreenState
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (isCapabilityDeniedError(e)) {
+          _capabilityDenied = true;
+          _error = null;
+        } else {
           _error = e.toString();
-        });
-      }
+        }
+      });
     }
   }
 
   Future<void> _openForm([MenuAd? ad]) async {
+    if (ad == null && _atAdsLimit) {
+      navigateToProSubscription(context, menuId: widget.menuId);
+      return;
+    }
     final saved = await showAdFormSheet(context, ref, menuId: widget.menuId, ad: ad);
     if (saved == true) await _load();
   }
@@ -105,7 +125,7 @@ class _MenuAdvertisementsScreenState
     final s = AppStrings(locale);
     final isRtl = locale == 'ar';
 
-    if (_isProLocked) {
+    if (_isLocked) {
       return OwnerTabScaffold(
         menuId: widget.menuId,
         title: s.t('adsTitle'),
@@ -116,15 +136,16 @@ class _MenuAdvertisementsScreenState
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.campaign_outlined, size: 48, color: AppColors.accentPurple.withValues(alpha: 0.7)),
-                const SizedBox(height: AppSpacing.md),
-                Text(s.t('proFeatureAdvertisements'), textAlign: TextAlign.center),
-                const SizedBox(height: AppSpacing.lg),
+                const Icon(Icons.campaign_outlined, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  s.t(proFeatureL10nKey(ProFeatureKey.advertisements)),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: () => navigateToProSubscription(
-                    context,
-                    menuId: widget.menuId,
-                  ),
+                  onPressed: () =>
+                      navigateToProSubscription(context, menuId: widget.menuId),
                   child: Text(s.t('proUpgradeTitle')),
                 ),
               ],
@@ -158,38 +179,107 @@ class _MenuAdvertisementsScreenState
                     ],
                   ),
                 )
-              : _ads.isEmpty
-                  ? ListView(
-                      padding: shellTabContentPadding(context),
-                      children: [
-                        AdsEmptyState(
-                          message: s.t('noAds'),
-                        ),
-                      ],
-                    )
-                  : ListView(
+              : ListView(
                   padding: shellTabContentPadding(context),
                   children: [
-                    responsiveCatalogList(
-                      context: context,
-                      itemCount: _ads.length,
-                      mainAxisExtent: isTabletLayout(context)
-                          ? adCardGridMainExtent(context)
-                          : null,
-                      itemBuilder: (context, index) {
-                        final ad = _ads[index];
-                        final title = isRtl ? ad.titleAr : ad.title;
-                        return AdCompactCard(
-                          ad: ad,
-                          title: title.isNotEmpty ? title : s.t('newAdTitle'),
-                          s: s,
-                          onEdit: () => _openForm(ad),
-                          onDelete: () => _confirmDelete(ad),
-                        );
-                      },
-                    ),
+                    if (!_unlimitedAds) ...[
+                      _AdsLimitBanner(
+                        s: s,
+                        used: _ads.length,
+                        max: _maxAds,
+                        atLimit: _atAdsLimit,
+                        onUpgrade: () => navigateToProSubscription(
+                          context,
+                          menuId: widget.menuId,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_ads.isEmpty)
+                      AdsEmptyState(
+                        message: s.t('noAds'),
+                      )
+                    else
+                      responsiveCatalogList(
+                        context: context,
+                        itemCount: _ads.length,
+                        mainAxisExtent: isTabletLayout(context)
+                            ? adCardGridMainExtent(context)
+                            : null,
+                        itemBuilder: (context, index) {
+                          final ad = _ads[index];
+                          final title = isRtl ? ad.titleAr : ad.title;
+                          return AdCompactCard(
+                            ad: ad,
+                            title: title.isNotEmpty ? title : s.t('newAdTitle'),
+                            s: s,
+                            onEdit: () => _openForm(ad),
+                            onDelete: () => _confirmDelete(ad),
+                          );
+                        },
+                      ),
                   ],
                 ),
+    );
+  }
+}
+
+class _AdsLimitBanner extends StatelessWidget {
+  const _AdsLimitBanner({
+    required this.s,
+    required this.used,
+    required this.max,
+    required this.atLimit,
+    required this.onUpgrade,
+  });
+
+  final AppStrings s;
+  final int used;
+  final int max;
+  final bool atLimit;
+  final VoidCallback onUpgrade;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: atLimit
+            ? AppColors.error.withValues(alpha: 0.06)
+            : AppColors.softPurple,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: atLimit
+              ? AppColors.error.withValues(alpha: 0.25)
+              : AppColors.accentPurple.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            atLimit ? Icons.lock_outline_rounded : Icons.campaign_outlined,
+            size: 20,
+            color: atLimit ? AppColors.error : AppColors.accentPurple,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              s
+                  .t(
+                    atLimit ? 'adsLimitReachedMessage' : 'adsLimitUsageMessage',
+                  )
+                  .replaceAll('{used}', '$used')
+                  .replaceAll('{max}', '$max'),
+              style: const TextStyle(fontSize: 12.5, height: 1.4),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          TextButton(
+            onPressed: onUpgrade,
+            child: Text(s.t('proUpgradeTitle')),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/app_strings.dart';
-import '../../../core/utils/resolve_asset_url.dart';
 import '../../../shared/widgets/catalog_responsive.dart';
 import '../../../shared/widgets/ens_network_image.dart';
 import '../../../theme/app_theme.dart';
@@ -81,7 +80,7 @@ class _AdImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final image = ad.imageUrl.isNotEmpty
         ? EnsNetworkImage(
-            imageUrl: resolveAssetUrl(ad.imageUrl),
+            imageUrl: ad.imageUrl,
             fit: BoxFit.cover,
           )
         : ColoredBox(

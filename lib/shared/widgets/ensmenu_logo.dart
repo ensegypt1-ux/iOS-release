@@ -22,9 +22,7 @@ class EnsmenuLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (iconOnly) {
-      return EnsmenuBrandIcon(
-        size: size == EnsmenuLogoSize.hero ? 72 : 40,
-      );
+      return EnsmenuBrandIcon(size: size == EnsmenuLogoSize.hero ? 72 : 40);
     }
 
     final iconDimension = size == EnsmenuLogoSize.hero ? 40.0 : 28.0;

@@ -1,22 +1,19 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
-import '../../../core/utils/public_menu_url.dart';
-import '../../../core/utils/qr_actions.dart';
-import '../../../core/utils/qr_image_export.dart';
-import '../../../core/utils/resolve_asset_url.dart';
 import '../../../core/subscription/subscription_gate.dart';
 import '../../../core/storage/menu_health_storage.dart';
-import '../menu_health/menu_owner_refresh.dart';
+import '../../../core/utils/public_menu_url.dart';
+import '../../../core/utils/qr_actions.dart';
+import '../../../core/utils/qr_center_logo.dart';
+import '../../../core/utils/qr_download.dart';
 import '../../../features/auth/providers/auth_providers.dart';
 import '../../../features/menus/widgets/menu_share_widgets.dart';
 import '../../../features/subscription/widgets/subscription_ui_tokens.dart';
+import '../menu_health/menu_owner_refresh.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/locale_toggle.dart';
 import '../../../shared/widgets/nested_screen_app_bar.dart';
 import '../../../theme/app_theme.dart';
@@ -31,7 +28,12 @@ class MenuShareScreen extends ConsumerStatefulWidget {
 }
 
 class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
-  String? _slug;
+  PublicMenuUrls _urls = const PublicMenuUrls(
+    resolvedSlug: '',
+    linkUrl: '',
+    linkDisplayUrl: '',
+    qrUrl: '',
+  );
   String? _logo;
   String? _menuName;
   int _qrScans = 0;
@@ -58,7 +60,10 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
           .fetchMenuDetail(widget.menuId);
       if (!mounted) return;
       setState(() {
-        _slug = detail.menu.slug;
+        _urls = PublicMenuUrls.forMenu(
+          slug: detail.menu.slug,
+          menuId: detail.menu.id,
+        );
         _logo = detail.menu.logo;
         _menuName = detail.menu.nameAr.isNotEmpty
             ? detail.menu.nameAr
@@ -75,61 +80,39 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
     }
   }
 
-  bool get _canUseCustomQrLogo {
-    return canUseCustomQrLogo(
-      ref.read(authControllerProvider).user?.subscription,
+  String? get _qrCenterLogoUrl {
+    return resolveQrCenterLogoUrl(
+      isFreePlan: isFreePlanUser(
+        ref.read(authControllerProvider).user?.subscription,
+      ),
+      menuLogoPath: _logo,
     );
   }
 
-  String? get _qrCenterLogoUrl {
-    if (_canUseCustomQrLogo && _logo != null && _logo!.trim().isNotEmpty) {
-      return resolveAssetUrl(_logo);
-    }
-    return kDefaultQrCenterLogoUrl;
-  }
-
-  ImageProvider? get _embeddedImageProvider {
-    final url = _qrCenterLogoUrl;
-    if (url == null || url.isEmpty) return null;
-    return NetworkImage(url);
-  }
-
-  Future<void> _downloadOrShareQr(AppStrings s, {required bool download}) async {
-    final qrUrl = _slug != null ? buildPublicMenuQrUrl(_slug!) : '';
-    if (qrUrl.isEmpty || _exporting) return;
+  Future<void> _downloadQr(AppStrings s) async {
+    if (!_urls.hasUrls || _exporting) return;
 
     setState(() => _exporting = true);
     try {
-      final bytes = await generateQrPngBytes(
-        data: qrUrl,
+      final file = await writeQrPngFile(
+        data: _urls.qrUrl,
+        fileName: _urls.menuQrFileName,
         centerLogoUrl: _qrCenterLogoUrl,
       );
-      if (bytes == null || !mounted) return;
+      if (file == null || !mounted) return;
 
-      final fileName = 'menu-qr-${_slug ?? widget.menuId}.png';
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/$fileName');
-      await file.writeAsBytes(bytes);
+      await shareQrPngFile(
+        file,
+        text: _urls.qrUrl,
+        subject: _menuName,
+      );
 
-      if (download) {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path, mimeType: 'image/png', name: fileName)],
-            text: qrUrl,
-            subject: _menuName,
-          ),
-        );
-        final storage = await MenuHealthStorage.create();
-        await storage.markQrDownloaded(widget.menuId);
-        refreshMenuOwnerData(ref, widget.menuId);
-      } else {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path, mimeType: 'image/png', name: fileName)],
-            text: qrUrl,
-          ),
-        );
-      }
+      final storage = await MenuHealthStorage.create();
+      await storage.markQrDownloaded(widget.menuId);
+      refreshMenuOwnerData(ref, widget.menuId);
+
+      if (!mounted) return;
+      EnsmenuNotification.success(context, s.t('qrDownloaded'));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -139,8 +122,6 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
   Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final s = AppStrings(locale);
-    final linkUrl = _slug != null ? buildPublicMenuLinkUrl(_slug!) : '';
-    final qrUrl = _slug != null ? buildPublicMenuQrUrl(_slug!) : '';
 
     return Directionality(
       textDirection: locale == 'ar' ? TextDirection.rtl : TextDirection.ltr,
@@ -172,14 +153,7 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
                   top: SubSpacing.xs,
                   bottom: SubSpacing.xl,
                 ),
-                sliver: SliverToBoxAdapter(
-                  child: _buildBody(
-                    context,
-                    s: s,
-                    linkUrl: linkUrl,
-                    qrUrl: qrUrl,
-                  ),
-                ),
+                sliver: SliverToBoxAdapter(child: _buildBody(context, s: s)),
               ),
             ],
           ),
@@ -188,12 +162,7 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
     );
   }
 
-  Widget _buildBody(
-    BuildContext context, {
-    required AppStrings s,
-    required String linkUrl,
-    required String qrUrl,
-  }) {
+  Widget _buildBody(BuildContext context, {required AppStrings s}) {
     if (_loading) {
       return ShareLoadingHero(label: s.t('loadingSettings'));
     }
@@ -207,7 +176,7 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
       );
     }
 
-    if (_slug == null || _slug!.trim().isEmpty) {
+    if (!_urls.hasUrls) {
       return ShareErrorPanel(
         title: s.t('downloadQrLoadFailed'),
         message: s.t('downloadQrMissingSlug'),
@@ -225,9 +194,9 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
       children: [
         ShareHeroQrCard(
           menuName: menuTitle,
-          qrUrl: qrUrl,
+          qrUrl: _urls.qrUrl,
           qrScans: _qrScans,
-          embeddedImage: _embeddedImageProvider,
+          centerLogoUrl: _qrCenterLogoUrl,
           scanLabel: s.t('qrScanCount'),
           poweredByLabel: s.t('qrPoweredBy'),
         ),
@@ -238,39 +207,37 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
             ShareActionItem(
               icon: Icons.link_rounded,
               label: s.t('copyLink'),
-              enabled: linkUrl.isNotEmpty,
-              onTap: linkUrl.isEmpty
+              enabled: _urls.linkUrl.isNotEmpty,
+              onTap: _urls.linkUrl.isEmpty
                   ? null
                   : () => copyMenuLink(
                         context,
-                        linkUrl,
+                        _urls.linkUrl,
                         s.t('linkCopied'),
                       ),
             ),
             ShareActionItem(
               icon: Icons.ios_share_rounded,
               label: s.t('shareLink'),
-              enabled: linkUrl.isNotEmpty,
-              onTap: linkUrl.isEmpty
+              enabled: _urls.linkUrl.isNotEmpty,
+              onTap: _urls.linkUrl.isEmpty
                   ? null
-                  : () => shareMenuLink(linkUrl, subject: _menuName),
+                  : () => shareMenuLink(_urls.linkUrl, subject: _menuName),
             ),
             ShareActionItem(
               icon: Icons.download_rounded,
               label: s.t('downloadQrImage'),
-              enabled: qrUrl.isNotEmpty,
+              enabled: _urls.qrUrl.isNotEmpty,
               loading: _exporting,
-              onTap: qrUrl.isEmpty
-                  ? null
-                  : () => _downloadOrShareQr(s, download: true),
+              onTap: _urls.qrUrl.isEmpty ? null : () => _downloadQr(s),
             ),
             ShareActionItem(
               icon: Icons.open_in_new_rounded,
               label: s.t('preview'),
-              enabled: linkUrl.isNotEmpty,
-              onTap: linkUrl.isEmpty
+              enabled: _urls.linkUrl.isNotEmpty,
+              onTap: _urls.linkUrl.isEmpty
                   ? null
-                  : () => openPublicMenuUrl(context, linkUrl),
+                  : () => openPublicMenuUrl(context, _urls.linkUrl),
             ),
           ],
         ),
@@ -278,14 +245,19 @@ class _MenuShareScreenState extends ConsumerState<MenuShareScreen> {
         ShareSectionHeader(title: s.t('shareLinksSection')),
         ShareLinkCopyCard(
           label: s.t('publicMenuLinkLabel'),
-          value: linkUrl,
+          value: _urls.linkDisplayUrl,
           copyLabel: s.t('copyLink'),
           copiedMessage: s.t('linkCopied'),
+          copyValue: _urls.linkUrl,
         ),
+        if (_urls.linkDisplayUrl.isNotEmpty) ...[
+          const SizedBox(height: SubSpacing.xs),
+          ShareTipsCard(message: s.t('publicMenuUrlBioHint')),
+        ],
         const SizedBox(height: SubSpacing.xs),
         ShareLinkCopyCard(
           label: s.t('qrLinkLabel'),
-          value: qrUrl,
+          value: _urls.qrUrl,
           copyLabel: s.t('copyLink'),
           copiedMessage: s.t('linkCopied'),
         ),

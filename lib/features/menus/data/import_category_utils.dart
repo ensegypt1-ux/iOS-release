@@ -25,12 +25,7 @@ List<ImportReviewCategory> consolidateImportCategories(
     var placed = false;
     for (final group in groups) {
       final head = group.first;
-      if (menuNamesMatch(
-        cat.nameAr,
-        cat.nameEn,
-        head.nameAr,
-        head.nameEn,
-      )) {
+      if (menuNamesMatch(cat.nameAr, cat.nameEn, head.nameAr, head.nameEn)) {
         group.add(cat);
         placed = true;
         break;

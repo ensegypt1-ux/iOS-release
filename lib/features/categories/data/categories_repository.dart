@@ -11,7 +11,8 @@ class CategoriesRepository {
   final OwnerApiClient _client;
   final MenuActivityRecorder _recorder;
 
-  Future<({List<CategoryModel> categories, PaginationMeta pagination})> fetchCategories({
+  Future<({List<CategoryModel> categories, PaginationMeta pagination})>
+      fetchCategories({
     required int menuId,
     int page = 1,
     int limit = 12,
@@ -105,8 +106,9 @@ class CategoriesRepository {
   Future<void> updateCategory(
     int menuId,
     int categoryId,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    String? entityName,
+  }) async {
     try {
       await _client.put<Map<String, dynamic>>(
         '/owner/menus/$menuId/categories/$categoryId',
@@ -117,7 +119,7 @@ class CategoriesRepository {
         actionKind: MenuActivityActionKind.updated,
         entityType: MenuActivityEntityType.category,
         entityId: '$categoryId',
-        entityName: localizedNameFromBody(body),
+        entityName: localizedNameFromBody(body) ?? entityName,
       );
     } on DioException catch (e) {
       _client.throwApi(e, fallback: 'Failed to update category');

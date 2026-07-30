@@ -47,7 +47,8 @@ class _DeleteEntityConfirmDialog extends StatefulWidget {
       _DeleteEntityConfirmDialogState();
 }
 
-class _DeleteEntityConfirmDialogState extends State<_DeleteEntityConfirmDialog> {
+class _DeleteEntityConfirmDialogState
+    extends State<_DeleteEntityConfirmDialog> {
   final _controller = TextEditingController();
   bool _deleting = false;
 
@@ -80,9 +81,9 @@ class _DeleteEntityConfirmDialogState extends State<_DeleteEntityConfirmDialog> 
             Text(
               widget.typeConfirmLabel,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             AppTextFormField(
@@ -100,9 +101,7 @@ class _DeleteEntityConfirmDialogState extends State<_DeleteEntityConfirmDialog> 
         ),
         FilledButton(
           onPressed: _canDelete && !_deleting ? _confirm : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.error,
-          ),
+          style: FilledButton.styleFrom(backgroundColor: AppColors.error),
           child: Text(widget.confirmDeleteLabel),
         ),
       ],

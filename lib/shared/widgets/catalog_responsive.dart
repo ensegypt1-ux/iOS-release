@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 
 /// Height of shell bottom navigation bar on phones (excluding safe area).
-const double kShellBottomNavHeight = 52;
+const double kShellBottomNavHeight = 58;
 
 /// Shell bottom nav height on tablet layouts.
-const double kShellBottomNavHeightTablet = 64;
+const double kShellBottomNavHeightTablet = 68;
 
 /// Estimated height of compact FAB.
 const double kCatalogFabHeight = 44;
@@ -33,22 +33,52 @@ bool isTabletLayout(BuildContext context) =>
 bool isExpandedLayout(BuildContext context) =>
     appLayoutSizeOf(context) == AppLayoutSize.expanded;
 
+/// Narrow phone width — use denser / stacked layouts.
+bool isCompactPhone(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 360;
+
 /// Landscape on any device — phone portrait layouts stay unchanged.
 bool isLandscapeLayout(BuildContext context) =>
     MediaQuery.orientationOf(context) == Orientation.landscape;
 
-/// Design template carousel height (landscape uses more vertical space).
-double designCarouselHeight(BuildContext context) {
-  if (!isLandscapeLayout(context)) return 430;
-  final screenH = MediaQuery.sizeOf(context).height;
-  return (screenH * 0.78).clamp(460.0, 620.0);
+/// Bottom inset for scrollables / sheets (keyboard + safe area + extra).
+double keyboardBottomPadding(BuildContext context, {double extra = 0}) {
+  return MediaQuery.viewInsetsOf(context).bottom +
+      MediaQuery.paddingOf(context).bottom +
+      extra;
 }
 
-/// Stat grid cell aspect ratio — landscape 4-column rows need taller cells.
+/// Prefer wrapping over clipping for primary labels (titles, nav, buttons).
+Text softLabel(
+  String text, {
+  TextStyle? style,
+  TextAlign? textAlign,
+  int maxLines = 3,
+}) {
+  return Text(
+    text,
+    style: style,
+    textAlign: textAlign,
+    softWrap: true,
+    maxLines: maxLines,
+    overflow: TextOverflow.visible,
+  );
+}
+
+/// Dialog content max width that fits the current viewport.
+double dialogContentMaxWidth(BuildContext context) {
+  final screen = MediaQuery.sizeOf(context).width;
+  return (screen - 32).clamp(240.0, 440.0);
+}
+
+/// Stat grid cell aspect ratio — higher = shorter cells (denser Overview).
 double dashboardStatChildAspectRatio(BuildContext context, int crossAxisCount) {
-  if (crossAxisCount >= 4 && isLandscapeLayout(context)) return 1.42;
-  if (crossAxisCount >= 4) return 1.85;
-  return 1.65;
+  if (crossAxisCount >= 4 && isLandscapeLayout(context)) return 1.75;
+  if (crossAxisCount >= 4) return 2.45;
+  // Narrow phones need a slightly taller cell so label text never clips.
+  final width = MediaQuery.sizeOf(context).width;
+  if (width < 360) return 2.05;
+  return 2.35;
 }
 
 double contentMaxWidth(BuildContext context) {
@@ -87,7 +117,8 @@ const double kDesignCustomizeColumnGap = 24;
 
 /// Side-by-side only when the *available* content width can fit both columns.
 bool designCustomizeUseSideBySide(double contentWidth) {
-  const minTotal = kDesignCustomizePreviewWidth +
+  const minTotal =
+      kDesignCustomizePreviewWidth +
       kDesignCustomizeColumnGap +
       kDesignCustomizeMinControlsWidth;
   return contentWidth >= minTotal;
@@ -117,14 +148,18 @@ double responsiveHorizontalPadding(BuildContext context) {
   };
 }
 
-double shellBottomNavHeight(BuildContext context) =>
-    isTabletLayout(context) ? kShellBottomNavHeightTablet : kShellBottomNavHeight;
+double shellBottomNavHeight(BuildContext context) => isTabletLayout(context)
+    ? kShellBottomNavHeightTablet
+    : kShellBottomNavHeight;
 
 double shellNavIconSize(BuildContext context) =>
     isTabletLayout(context) ? 24 : 20;
 
-double shellNavLabelSize(BuildContext context) =>
-    isTabletLayout(context) ? 11 : 9;
+double shellNavLabelSize(BuildContext context) {
+  if (isTabletLayout(context)) return 11;
+  if (isCompactPhone(context)) return 10;
+  return 10;
+}
 
 int catalogGridCrossAxisCount(BuildContext context) {
   return switch (appLayoutSizeOf(context)) {
@@ -163,10 +198,7 @@ int dashboardQuickLinkCrossAxisCount(BuildContext context) {
 }
 
 /// Bottom scroll padding for catalog list content.
-double catalogScrollBottomPadding(
-  BuildContext context, {
-  bool hasFab = true,
-}) {
+double catalogScrollBottomPadding(BuildContext context, {bool hasFab = true}) {
   final safeBottom = MediaQuery.paddingOf(context).bottom;
   var total = kCatalogNavClearance + safeBottom;
 
@@ -177,10 +209,7 @@ double catalogScrollBottomPadding(
   return total;
 }
 
-EdgeInsets catalogContentPadding(
-  BuildContext context, {
-  bool hasFab = true,
-}) {
+EdgeInsets catalogContentPadding(BuildContext context, {bool hasFab = true}) {
   final horizontal = responsiveHorizontalPadding(context);
   return EdgeInsets.fromLTRB(
     horizontal,
@@ -212,7 +241,8 @@ double adCardImageMaxHeight(BuildContext context) {
 
 /// Image section height for a single-column ad card.
 double adCardImageHeight(BuildContext context, {double? cardWidth}) {
-  final width = cardWidth ??
+  final width =
+      cardWidth ??
       (MediaQuery.sizeOf(context).width -
           responsiveHorizontalPadding(context) * 2);
   final fromAspect = width * 9 / 16;
@@ -290,8 +320,4 @@ SliverGridDelegate itemGridDelegate(BuildContext context) {
     mainAxisSpacing: AppSpacing.sm,
     childAspectRatio: 0.68,
   );
-}
-
-class CompactEndFabLocation extends CatalogFabLocation {
-  const CompactEndFabLocation() : super(margin: 12);
 }

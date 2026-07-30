@@ -6,14 +6,16 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/api_error_utils.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/owner_api_client.dart';
+import '../../../core/utils/live_form_validation.dart';
+import '../../../core/utils/mutation_payload.dart';
+import '../../../core/utils/validators.dart';
 import '../../../features/auth/providers/auth_providers.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../shared/widgets/photo_picker_tile.dart';
 import '../../../theme/app_theme.dart';
 import '../data/ads_repository.dart';
-import '../../../core/utils/live_form_validation.dart';
-import '../../../core/utils/validators.dart';
 import '../utils/ad_validators.dart';
 
 Future<bool?> showAdFormSheet(
@@ -56,6 +58,7 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
   String? _localPreviewPath;
   String? _uploadError;
   bool _saving = false;
+  Map<String, dynamic>? _originalPayload;
 
   bool get _isEdit => widget.ad != null;
 
@@ -73,10 +76,31 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
     _contentAr = TextEditingController(text: ad?.contentAr ?? '');
     _linkUrl = TextEditingController(text: ad?.linkUrl ?? '');
     _imageUrl = ad?.imageUrl;
-    attachLiveFormListeners(
-      [_title, _titleAr, _content, _contentAr, _linkUrl],
-      _onFormChanged,
-    );
+    if (_isEdit) {
+      _originalPayload = _buildAdPayload(imageUrl: ad?.imageUrl);
+    }
+    attachLiveFormListeners([
+      _title,
+      _titleAr,
+      _content,
+      _contentAr,
+      _linkUrl,
+    ], _onFormChanged);
+  }
+
+  Map<String, dynamic> _buildAdPayload({required String? imageUrl}) {
+    final link = _linkUrl.text.trim();
+    final url = imageUrl?.trim();
+    return {
+      'title': _title.text.trim(),
+      'titleAr': _titleAr.text.trim(),
+      'content': _content.text.trim(),
+      'contentAr': _contentAr.text.trim(),
+      'linkUrl': link.isEmpty ? null : link,
+      'imageUrl': url,
+      'image': url,
+      'position': widget.ad?.position ?? 'banner',
+    };
   }
 
   void _onFormChanged() {
@@ -85,10 +109,13 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
 
   @override
   void dispose() {
-    detachLiveFormListeners(
-      [_title, _titleAr, _content, _contentAr, _linkUrl],
-      _onFormChanged,
-    );
+    detachLiveFormListeners([
+      _title,
+      _titleAr,
+      _content,
+      _contentAr,
+      _linkUrl,
+    ], _onFormChanged);
     _title.dispose();
     _titleAr.dispose();
     _content.dispose();
@@ -122,21 +149,19 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
   Future<String?> _resolveImageUrl() async {
     if (_localPreviewPath == null) return _imageUrl;
 
-    final upload = await ref.read(uploadRepositoryProvider).uploadFile(
-          filePath: _localPreviewPath!,
-          type: 'ads',
-        );
+    final upload = await ref
+        .read(uploadRepositoryProvider)
+        .uploadFile(filePath: _localPreviewPath!, type: 'ads');
     return upload.url;
   }
 
   void _showErrorSnackBar(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    EnsmenuNotification.error(context, message);
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     final locale = ref.read(localeProvider);
     final s = AppStrings(locale);
 
@@ -161,20 +186,14 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
         return;
       }
 
-      final link = _linkUrl.text.trim();
-      final payload = {
-        'title': _title.text.trim(),
-        'titleAr': _titleAr.text.trim(),
-        'content': _content.text.trim(),
-        'contentAr': _contentAr.text.trim(),
-        'linkUrl': link.isEmpty ? null : link,
-        'imageUrl': imageUrl,
-        'image': imageUrl,
-        'position': widget.ad?.position ?? 'banner',
-      };
+      final payload = _buildAdPayload(imageUrl: imageUrl);
 
       final repo = ref.read(adsRepositoryProvider);
       if (_isEdit) {
+        if (mutationPayloadEquals(payload, _originalPayload)) {
+          if (mounted) Navigator.of(context).pop(true);
+          return;
+        }
         await repo.updateAd(widget.menuId, widget.ad!.id, payload);
       } else {
         await repo.createAd(widget.menuId, payload);
@@ -245,14 +264,16 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                       child: Text(
                         _isEdit ? s.t('editAdTitle') : s.t('addAd'),
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                     IconButton(
-                      onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded),
                       tooltip: s.t('cancel'),
                     ),
@@ -299,12 +320,16 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                                 });
                               },
                             ),
-                            if (_uploadError != null && _localPreviewPath != null) ...[
+                            if (_uploadError != null &&
+                                _localPreviewPath != null) ...[
                               const SizedBox(height: AppSpacing.sm),
                               Text(
                                 _uploadError!,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: Theme.of(context).colorScheme.error,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
                                     ),
                               ),
                               const SizedBox(height: AppSpacing.xs),
@@ -315,19 +340,27 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                                         setState(() => _uploadError = null);
                                         _submit();
                                       },
-                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
                                 label: Text(s.t('retry')),
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: Theme.of(context).colorScheme.error,
+                                  foregroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.error,
                                   side: BorderSide(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .error
-                                        .withValues(alpha: 0.35),
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.error.withValues(alpha: 0.35),
                                   ),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(AppRadii.input),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.input,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -339,7 +372,9 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                                     ? null
                                     : () async {
                                         final picked = await ImagePicker()
-                                            .pickImage(source: ImageSource.gallery);
+                                            .pickImage(
+                                              source: ImageSource.gallery,
+                                            );
                                         if (picked == null || !mounted) return;
                                         setState(() {
                                           _localPreviewPath = picked.path;
@@ -347,16 +382,25 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                                           _uploadError = null;
                                         });
                                       },
-                                icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                                icon: const Icon(
+                                  Icons.swap_horiz_rounded,
+                                  size: 18,
+                                ),
                                 label: Text(s.t('adChangeImage')),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.accentPurple,
                                   side: BorderSide(
-                                    color: AppColors.accentPurple.withValues(alpha: 0.35),
+                                    color: AppColors.accentPurple.withValues(
+                                      alpha: 0.35,
+                                    ),
                                   ),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(AppRadii.input),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.input,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -376,8 +420,10 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                               controller: _titleAr,
                               required: true,
                               textInputAction: TextInputAction.next,
-                              validator: (v) =>
-                                  validateAdRequired(v, s.t('adTitleArRequired')),
+                              validator: (v) => validateAdRequired(
+                                v,
+                                s.t('adTitleArRequired'),
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.md),
                             AppTextFormField(
@@ -387,8 +433,10 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                               englishOnly: true,
                               englishInvalidMessage: s.t('adTitleEnRequired'),
                               textInputAction: TextInputAction.next,
-                              validator: (v) =>
-                                  validateAdRequired(v, s.t('adTitleEnRequired')),
+                              validator: (v) => validateAdRequired(
+                                v,
+                                s.t('adTitleEnRequired'),
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.md),
                             AppTextFormField(
@@ -398,8 +446,10 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                               maxLines: 3,
                               minLines: 2,
                               textInputAction: TextInputAction.newline,
-                              validator: (v) =>
-                                  validateAdRequired(v, s.t('adContentArRequired')),
+                              validator: (v) => validateAdRequired(
+                                v,
+                                s.t('adContentArRequired'),
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.md),
                             AppTextFormField(
@@ -411,8 +461,10 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
                               maxLines: 3,
                               minLines: 2,
                               textInputAction: TextInputAction.newline,
-                              validator: (v) =>
-                                  validateAdRequired(v, s.t('adContentEnRequired')),
+                              validator: (v) => validateAdRequired(
+                                v,
+                                s.t('adContentEnRequired'),
+                              ),
                             ),
                           ],
                         ),

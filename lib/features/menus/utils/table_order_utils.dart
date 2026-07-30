@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/models/menu_activity.dart';
+import '../models/table_order_detail.dart';
 
 /// Mirrors web `src/lib/tableOrders.ts` status helpers.
 
@@ -8,6 +9,7 @@ const orderActionConfirmed = 'TABLE_CALL_CONFIRMED';
 const orderActionCancelled = 'TABLE_CALL_CANCELLED';
 const orderActionPrepared = 'TABLE_CALL_PREPARED';
 const orderActionDelivered = 'TABLE_CALL_DELIVERED';
+const orderActionCompleted = 'TABLE_CALL_COMPLETED';
 
 const _terminalStatuses = {'confirmed', 'cancelled', 'prepared', 'delivered'};
 
@@ -114,8 +116,35 @@ String orderStatusFromAction(String action) {
       return 'prepared';
     case orderActionDelivered:
       return 'delivered';
+    case orderActionCompleted:
+      return 'delivered';
     default:
       return 'pending';
+  }
+}
+
+/// Table orders only allow `pending` → confirm/cancel, then a single
+/// `Complete` action from `confirmed`/`prepared` (mirrors web `variant:"table"`).
+bool isEditableOrderStatus(String status) {
+  return status == 'pending' || status == 'confirmed' || status == 'prepared';
+}
+
+List<({String action, String labelKey})> tableOrderActionsForStatus(
+  String status,
+) {
+  switch (status) {
+    case 'pending':
+      return const [
+        (action: orderActionConfirmed, labelKey: 'onlineOrdersAccept'),
+        (action: orderActionCancelled, labelKey: 'onlineOrdersReject'),
+      ];
+    case 'confirmed':
+    case 'prepared':
+      return const [
+        (action: orderActionCompleted, labelKey: 'tableOrdersComplete'),
+      ];
+    default:
+      return const [];
   }
 }
 
@@ -136,6 +165,10 @@ MenuActivityEntry applyLocalEntryStatusUpdate(
     orderId: entry.orderId,
     itemCount: entry.itemCount,
     totalPrice: entry.totalPrice,
+    deliveryFee: entry.deliveryFee,
+    itemsSubtotal: entry.itemsSubtotal,
+    taxAmount: entry.taxAmount,
+    serviceAmount: entry.serviceAmount,
     status: status,
     tableNumber: entry.tableNumber,
     customerName: entry.customerName,
@@ -185,4 +218,25 @@ List<({String action, String labelKey})> deliveryActionsForStatus(
     default:
       return const [];
   }
+}
+
+/// Mirrors web `isGuestOrderAction`.
+bool isGuestOrderAction(TableOrderAction act) {
+  final action = act.action?.trim().toUpperCase() ?? '';
+  if (action == 'TABLE_CALL_CREATED') return true;
+  return (act.actorRole?.trim().toLowerCase() ?? '') == 'guest';
+}
+
+/// Mirrors web `actionActorName` — staff/employee name, or customer for guest acts.
+String? orderActionActorName(
+  TableOrderAction act, {
+  String? customerName,
+}) {
+  if (isGuestOrderAction(act)) {
+    final fromOrder = customerName?.trim();
+    if (fromOrder != null && fromOrder.isNotEmpty) return fromOrder;
+  }
+  final name = act.waiterName?.trim();
+  if (name == null || name.isEmpty) return null;
+  return name;
 }

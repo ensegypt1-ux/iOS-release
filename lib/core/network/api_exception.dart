@@ -11,8 +11,12 @@ class ApiException implements Exception {
   final String? errorType;
   final List<Map<String, dynamic>>? details;
 
-  bool get isSessionExpired =>
-      errorType == 'session_expired' || statusCode == 401;
+  bool get isSessionExpired {
+    final type = errorType?.toLowerCase().trim();
+    // Only interceptor-confirmed logout. Access-token expiry (`token_expired`)
+    // is refreshable and must not wipe the session by itself.
+    return type == 'session_expired';
+  }
 
   factory ApiException.fromResponse(
     dynamic data, {

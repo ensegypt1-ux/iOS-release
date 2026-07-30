@@ -26,6 +26,8 @@
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
@@ -68,5 +70,45 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>remote-notification</string>
+		</array>
+		<!-- Google Maps SDK iOS key from build configuration (xcconfig). -->
+		<key>GMSApiKey</key>
+		<string>$(GOOGLE_MAPS_IOS_API_KEY)</string>
+		<!-- Google Sign-In (values from xcconfig; leave empty until Console clients exist). -->
+		<key>GIDClientID</key>
+		<string>$(GOOGLE_IOS_CLIENT_ID)</string>
+		<key>GIDServerClientID</key>
+		<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
+		<key>CFBundleURLTypes</key>
+		<array>
+			<dict>
+				<key>CFBundleTypeRole</key>
+				<string>Editor</string>
+				<key>CFBundleURLSchemes</key>
+				<array>
+					<string>$(GOOGLE_IOS_REVERSED_CLIENT_ID)</string>
+				</array>
+			</dict>
+		</array>
+		<!-- Branch location picker — current location (when in use only). -->
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>ENSmenu uses your location to place the branch pin at your current position.</string>
+		<key>NSLocationUsageDescription</key>
+		<string>ENSmenu uses your location to place the branch pin at your current position.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>ENSmenu needs camera access so you can photograph menu items, ads, and import images for your restaurant menu.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>ENSmenu needs photo library access so you can choose images for menu items, ads, and imports.</string>
+		<!-- Schemes used with canLaunchUrl / external launch (tel, mailto, https). -->
+		<key>LSApplicationQueriesSchemes</key>
+		<array>
+			<string>https</string>
+			<string>http</string>
+			<string>tel</string>
+			<string>mailto</string>
+		</array>
 	</dict>
 </plist>

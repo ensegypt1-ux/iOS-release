@@ -11,6 +11,11 @@ class SubscriptionDetails {
     this.amount,
     this.maxMenus,
     this.maxProductsPerMenu,
+    this.extraMenus = 0,
+    this.effectiveMaxMenus,
+    this.extraMenuPrice,
+    this.extraMenuProratedPrice,
+    this.extraMenuShortPeriodWarning = false,
   });
 
   final int? planId;
@@ -24,6 +29,11 @@ class SubscriptionDetails {
   final double? amount;
   final int? maxMenus;
   final int? maxProductsPerMenu;
+  final int extraMenus;
+  final int? effectiveMaxMenus;
+  final double? extraMenuPrice;
+  final double? extraMenuProratedPrice;
+  final bool extraMenuShortPeriodWarning;
 
   String get resolvedPlanName =>
       (planName ?? plan ?? 'Free').toString().trim();
@@ -41,6 +51,13 @@ class SubscriptionDetails {
       amount: (json['amount'] as num?)?.toDouble(),
       maxMenus: (json['maxMenus'] as num?)?.toInt(),
       maxProductsPerMenu: (json['maxProductsPerMenu'] as num?)?.toInt(),
+      extraMenus: (json['extraMenus'] as num?)?.toInt() ?? 0,
+      effectiveMaxMenus: (json['effectiveMaxMenus'] as num?)?.toInt(),
+      extraMenuPrice: (json['extraMenuPrice'] as num?)?.toDouble(),
+      extraMenuProratedPrice:
+          (json['extraMenuProratedPrice'] as num?)?.toDouble(),
+      extraMenuShortPeriodWarning:
+          json['extraMenuShortPeriodWarning'] == true,
     );
   }
 

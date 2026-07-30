@@ -33,6 +33,39 @@ class PaymentInitiateResult {
   }
 }
 
+/// Response from `POST /owner/payment/subscription/extra-menus/initiate`.
+class ExtraMenusPurchaseResult {
+  const ExtraMenusPurchaseResult({
+    required this.redirectUrl,
+    required this.orderId,
+    required this.paymentId,
+    required this.amount,
+    required this.quantity,
+    required this.pricePerMenu,
+    required this.currency,
+  });
+
+  final String? redirectUrl;
+  final String orderId;
+  final String paymentId;
+  final double amount;
+  final int quantity;
+  final double pricePerMenu;
+  final String currency;
+
+  factory ExtraMenusPurchaseResult.fromJson(Map<String, dynamic> json) {
+    return ExtraMenusPurchaseResult(
+      redirectUrl: json['redirectUrl']?.toString(),
+      orderId: json['order_id']?.toString() ?? '',
+      paymentId: json['paymentId']?.toString() ?? '',
+      amount: (json['amount'] as num?)?.toDouble() ?? 0,
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+      pricePerMenu: (json['pricePerMenu'] as num?)?.toDouble() ?? 0,
+      currency: json['currency']?.toString() ?? 'EGP',
+    );
+  }
+}
+
 enum PaymentResultPhase { loading, success, pending, failed }
 
 class PaymentRedirectResult {

@@ -59,9 +59,14 @@ int _countEmptyCategories(
 List<MenuHealthAction> evaluateMenuHealthActions(MenuHealthInput input) {
   final menu = input.detail.menu;
   final actions = <MenuHealthAction>[];
-  final totalItems = input.items.length;
-  final activeItems =
-      input.items.where((item) => item.isAvailable).length;
+  // Prefer concrete lists when loaded; otherwise use detail summary counts so
+  // hub health does not require a full catalog for empty / paused checks.
+  final totalItems = input.items.isNotEmpty
+      ? input.items.length
+      : input.detail.itemsCount;
+  final activeItems = input.items.isNotEmpty
+      ? input.items.where((item) => item.isAvailable).length
+      : input.detail.activeItemsCount;
 
   if (!menu.isActive) {
     actions.add(
@@ -201,11 +206,10 @@ MenuHealthSnapshot buildMenuHealthSnapshot({
 }) {
   final raw = evaluateMenuHealthActions(input);
   final visible = raw
-      .where((a) => !a.snoozable || !storage.isSnoozed(input.detail.menu.id, a.id))
+      .where(
+        (a) => !a.snoozable || !storage.isSnoozed(input.detail.menu.id, a.id),
+      )
       .toList();
 
-  return MenuHealthSnapshot(
-    actions: visible,
-    evaluatedAt: DateTime.now(),
-  );
+  return MenuHealthSnapshot(actions: visible, evaluatedAt: DateTime.now());
 }

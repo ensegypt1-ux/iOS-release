@@ -72,14 +72,8 @@ class _TrustStrip extends StatelessWidget {
           icon: Icons.lock_outline_rounded,
           label: s.t('authTrustSecure'),
         ),
-        _TrustChip(
-          icon: Icons.cloud_outlined,
-          label: s.t('authTrustCloud'),
-        ),
-        _TrustChip(
-          icon: Icons.speed_rounded,
-          label: s.t('authTrustFast'),
-        ),
+        _TrustChip(icon: Icons.cloud_outlined, label: s.t('authTrustCloud')),
+        _TrustChip(icon: Icons.speed_rounded, label: s.t('authTrustFast')),
       ],
     );
   }
@@ -130,8 +124,9 @@ class _EnsEgLine extends StatelessWidget {
     final label = s.t('ensBrandFooter');
     final parts = label.split('ENS.EG');
     final prefix = parts.isNotEmpty ? parts.first.trim() : label;
-    final suffix =
-        parts.length > 1 ? parts.sublist(1).join('ENS.EG').trim() : '';
+    final suffix = parts.length > 1
+        ? parts.sublist(1).join('ENS.EG').trim()
+        : '';
 
     return Wrap(
       alignment: WrapAlignment.center,

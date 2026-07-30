@@ -7,6 +7,7 @@ import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/auth_screen_shell.dart';
 import '../../../theme/app_theme.dart';
 import '../providers/auth_providers.dart';
@@ -39,9 +40,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   Future<void> _submit() async {
     final token = widget.token?.trim();
     if (token == null || token.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid reset token')),
-      );
+      EnsmenuNotification.error(context, 'Invalid reset token');
       return;
     }
     if (!_formKey.currentState!.validate()) return;
@@ -56,16 +55,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
             locale: locale,
           );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.t('passwordResetSuccess'))),
-        );
+        EnsmenuNotification.success(context, s.t('passwordResetSuccess'));
         context.go('/auth/login');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _loading = false);

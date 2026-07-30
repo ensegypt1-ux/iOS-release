@@ -193,9 +193,7 @@ class PhotoPickerTile extends StatelessWidget {
                 child: _SourceChip(
                   icon: Icons.image_search_outlined,
                   label: s.t('searchImages'),
-                  onTap: isUploading
-                      ? null
-                      : () => _openImageSearch(context),
+                  onTap: isUploading ? null : () => _openImageSearch(context),
                 ),
               ),
             ],
@@ -207,10 +205,7 @@ class PhotoPickerTile extends StatelessWidget {
 }
 
 class _PreviewImage extends StatelessWidget {
-  const _PreviewImage({
-    required this.localPath,
-    required this.remoteSrc,
-  });
+  const _PreviewImage({required this.localPath, required this.remoteSrc});
 
   final String? localPath;
   final String? remoteSrc;
@@ -237,6 +232,8 @@ class _PreviewImage extends StatelessWidget {
         child: EnsNetworkImage(
           imageUrl: remoteSrc,
           fit: BoxFit.cover,
+          width: 96,
+          height: 96,
         ),
       ),
     );
@@ -280,20 +277,20 @@ class _EmptyPreviewHint extends StatelessWidget {
           Text(
             title,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 2),
           Text(
             hint,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                  height: 1.35,
-                ),
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              height: 1.35,
+            ),
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -326,9 +323,7 @@ class _SourceChip extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.border.withValues(alpha: 0.85),
-            ),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Row(
@@ -346,12 +341,12 @@ class _SourceChip extends StatelessWidget {
                 child: Text(
                   label,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: onTap == null
-                            ? AppColors.textSubtle
-                            : AppColors.textPrimary,
-                      ),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: onTap == null
+                        ? AppColors.textSubtle
+                        : AppColors.textPrimary,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

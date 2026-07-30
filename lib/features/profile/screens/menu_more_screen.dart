@@ -119,9 +119,24 @@ class MenuMoreScreen extends ConsumerWidget {
                 onTap: () => context.push('/menus/$menuId/settings/media'),
               ),
               row(
+                icon: Icons.delivery_dining_outlined,
+                label: s.t('deliverySettingsTitle'),
+                onTap: () => context.push('/menus/$menuId/settings/delivery'),
+              ),
+              row(
                 icon: Icons.history_rounded,
                 label: s.t('activityLogTab'),
                 onTap: () => context.push('/menus/$menuId/activity'),
+              ),
+              row(
+                icon: Icons.reorder_rounded,
+                label: s.t('displayOrderTitle'),
+                onTap: () => context.push('/menus/$menuId/display-order'),
+              ),
+              row(
+                icon: Icons.star_outline_rounded,
+                label: s.t('ratingsTitle'),
+                onTap: () => context.push('/menus/$menuId/ratings'),
               ),
             ],
           ),
@@ -169,12 +184,6 @@ class MenuMoreScreen extends ConsumerWidget {
                 proFeature: ProFeatureKey.tables,
                 onTap: () => context.push('/menus/$menuId/tables'),
               ),
-              row(
-                icon: Icons.badge_outlined,
-                label: s.t('staffTab'),
-                proFeature: ProFeatureKey.staff,
-                onTap: () => context.push('/menus/$menuId/staff'),
-              ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
@@ -187,6 +196,11 @@ class MenuMoreScreen extends ConsumerWidget {
                     ? s.t('proUpgradeTitle')
                     : s.t('subscriptionTitle'),
                 onTap: openSubscription,
+              ),
+              MoreRow(
+                icon: Icons.lock_outline_rounded,
+                label: s.t('changePasswordTitle'),
+                onTap: () => context.push('/menus/$menuId/change-password'),
               ),
               MoreRow(
                 icon: Icons.receipt_long_outlined,
@@ -225,6 +239,11 @@ class MenuMoreScreen extends ConsumerWidget {
                   kTermsAndConditionsUrl,
                   context: context,
                 ),
+              ),
+              MoreRow(
+                icon: Icons.person_remove_outlined,
+                label: s.t('deleteAccountTitle'),
+                onTap: () => context.push('/menus/$menuId/delete-account'),
               ),
             ],
           ),

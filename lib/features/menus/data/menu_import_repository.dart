@@ -42,6 +42,7 @@ class ImportReviewCategory {
   List<ImportReviewItem> items;
   List<String> flags;
   bool isRemoved;
+
   /// Existing menu category id when names match snapshot (no new category created).
   int? matchedCategoryId;
 }
@@ -128,8 +129,10 @@ class MenuImportRepository {
       final raw = body['raw'] ?? body['data'] ?? body;
 
       final categories = parseImportRaw(raw, locale: locale);
-      final itemCount =
-          categories.fold<int>(0, (sum, cat) => sum + cat.items.length);
+      final itemCount = categories.fold<int>(
+        0,
+        (sum, cat) => sum + cat.items.length,
+      );
 
       if (categories.isEmpty || itemCount == 0) {
         throw ApiException(
@@ -253,10 +256,7 @@ class MenuImportRepository {
   }
 }
 
-List<ImportReviewCategory> parseImportRaw(
-  dynamic raw, {
-  String locale = 'ar',
-}) {
+List<ImportReviewCategory> parseImportRaw(dynamic raw, {String locale = 'ar'}) {
   dynamic payload = raw;
   if (payload is String) {
     payload = jsonDecode(payload);
@@ -274,11 +274,12 @@ List<ImportReviewCategory> parseImportRaw(
   for (final node in nodes) {
     if (node is! Map) continue;
     final map = Map<String, dynamic>.from(node);
-    final nameAr = _pickString(map, ['nameAr', 'name_ar', 'nameArabic']) ??
+    final nameAr =
+        _pickString(map, ['nameAr', 'name_ar', 'nameArabic']) ??
         _pickString(map, ['name']) ??
         '';
-    final nameEn = _pickString(map, ['nameEn', 'name_en', 'nameEnglish']) ??
-        nameAr;
+    final nameEn =
+        _pickString(map, ['nameEn', 'name_en', 'nameEnglish']) ?? nameAr;
     final flags = <String>[];
     if (map['flags'] is List) {
       flags.addAll((map['flags'] as List).map((e) => e.toString()));
@@ -293,20 +294,20 @@ List<ImportReviewCategory> parseImportRaw(
     );
     catIndex++;
 
-    final items = (map['items'] ??
-            map['products'] ??
-            map['menu_items'] ??
-            map['dishes']) as List? ??
+    final items =
+        (map['items'] ?? map['products'] ?? map['menu_items'] ?? map['dishes'])
+            as List? ??
         [];
     var itemIndex = 0;
     for (final itemNode in items) {
       if (itemNode is! Map) continue;
       final itemMap = Map<String, dynamic>.from(itemNode);
-      final iNameAr = _pickString(itemMap, ['nameAr', 'name_ar', 'nameArabic']) ??
+      final iNameAr =
+          _pickString(itemMap, ['nameAr', 'name_ar', 'nameArabic']) ??
           _pickString(itemMap, ['name']) ??
           '';
-      final iNameEn = _pickString(itemMap, ['nameEn', 'name_en', 'nameEnglish']) ??
-          iNameAr;
+      final iNameEn =
+          _pickString(itemMap, ['nameEn', 'name_en', 'nameEnglish']) ?? iNameAr;
       var descAr = _pickString(itemMap, ['descriptionAr', 'description_ar']);
       var descEn = _pickString(itemMap, ['descriptionEn', 'description_en']);
       final descFallback = _pickString(itemMap, ['description']);
@@ -337,7 +338,9 @@ List<ImportReviewCategory> parseImportRaw(
       itemIndex++;
     }
 
-    if (cat.items.isNotEmpty || cat.nameAr.isNotEmpty || cat.nameEn.isNotEmpty) {
+    if (cat.items.isNotEmpty ||
+        cat.nameAr.isNotEmpty ||
+        cat.nameEn.isNotEmpty) {
       categories.add(cat);
     }
   }
@@ -363,7 +366,8 @@ List<dynamic> _extractCategoryNodes(dynamic payload) {
     }
   }
 
-  final rootItems = (map['items'] ?? map['products'] ?? map['menu_items']) as List?;
+  final rootItems =
+      (map['items'] ?? map['products'] ?? map['menu_items']) as List?;
   if (rootItems != null && rootItems.isNotEmpty) {
     return [
       {
@@ -398,17 +402,27 @@ List<ImportReviewVariant> _parseVariants(
   Map<String, dynamic> itemMap,
   String itemId,
 ) {
-  final nodes = (itemMap['variants'] ??
-      itemMap['sizes'] ??
-      itemMap['options']) as List? ??
+  final nodes =
+      (itemMap['variants'] ?? itemMap['sizes'] ?? itemMap['options'])
+          as List? ??
       [];
   final variants = <ImportReviewVariant>[];
   var index = 0;
   for (final node in nodes) {
     if (node is! Map) continue;
     final map = Map<String, dynamic>.from(node);
-    final labelAr = _pickString(map, ['labelAr', 'label_ar', 'nameAr', 'name_ar']);
-    final labelEn = _pickString(map, ['labelEn', 'label_en', 'nameEn', 'name_en']);
+    final labelAr = _pickString(map, [
+      'labelAr',
+      'label_ar',
+      'nameAr',
+      'name_ar',
+    ]);
+    final labelEn = _pickString(map, [
+      'labelEn',
+      'label_en',
+      'nameEn',
+      'name_en',
+    ]);
     final fallback = _pickString(map, ['label', 'name', 'size']) ?? '';
     final label = labelAr ?? labelEn ?? fallback;
     variants.add(
@@ -417,8 +431,7 @@ List<ImportReviewVariant> _parseVariants(
         label: label,
         labelAr: labelAr,
         labelEn: labelEn,
-        price: _pickPrice(map) ??
-            _pickNumber(map, ['unitPrice', 'unit_price']),
+        price: _pickPrice(map) ?? _pickNumber(map, ['unitPrice', 'unit_price']),
       ),
     );
     index++;

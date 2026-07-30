@@ -7,6 +7,7 @@ import 'catalog_responsive.dart';
 import 'responsive_content.dart';
 import 'app_button.dart';
 import 'ensmenu_brand_ui.dart';
+import 'ensmenu_notification.dart';
 import 'locale_toggle.dart';
 import 'nested_screen_app_bar.dart';
 
@@ -57,11 +58,11 @@ class FormSectionCard extends StatelessWidget {
                 child: Text(
                   title,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                        height: 1.2,
-                      ),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                    height: 1.2,
+                  ),
                 ),
               ),
             ],
@@ -71,10 +72,10 @@ class FormSectionCard extends StatelessWidget {
             Text(
               subtitle!,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                    height: 1.35,
-                  ),
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -165,9 +166,7 @@ class _SegmentOption extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(11),
             border: selected
-                ? Border.all(
-                    color: selectedColor.withValues(alpha: 0.25),
-                  )
+                ? Border.all(color: selectedColor.withValues(alpha: 0.25))
                 : null,
           ),
           child: Row(
@@ -182,15 +181,18 @@ class _SegmentOption extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  softWrap: true,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: selected
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary,
-                      ),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? AppColors.textPrimary
+                        : AppColors.textSecondary,
+                    height: 1.2,
+                  ),
                 ),
               ),
             ],
@@ -288,74 +290,82 @@ class FormScreenScaffold extends ConsumerWidget {
     final locale = ref.watch(localeProvider);
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final parentReserved =
+        EnsmenuNotificationInsets.maybeOf(context)?.bottomReserved ?? 0;
+    final saveBarReserved = saveLabel != null
+        ? kFormSaveBarButtonHeight + AppSpacing.sm * 2
+        : 0.0;
 
-    return Directionality(
-      textDirection: locale == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-      child: PopScope(
-        canPop: true,
-        child: Scaffold(
-          backgroundColor: AppColors.pageBackground,
-          resizeToAvoidBottomInset: true,
-          appBar: NestedScreenAppBar(
-            backgroundColor: AppColors.background,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                        height: 1.15,
-                      ),
-                ),
-                if (subtitle != null)
+    return EnsmenuNotificationInsets(
+      bottomReserved: parentReserved + saveBarReserved,
+      child: Directionality(
+        textDirection: locale == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+        child: PopScope(
+          canPop: true,
+          child: Scaffold(
+            backgroundColor: AppColors.pageBackground,
+            resizeToAvoidBottomInset: true,
+            appBar: NestedScreenAppBar(
+              backgroundColor: AppColors.background,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    subtitle!,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                          height: 1.2,
-                        ),
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      height: 1.15,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.2,
+                      ),
+                    ),
+                ],
+              ),
+              fallbackRoute: fallbackRoute ?? '/menus',
+              actions: [
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                  child: LocaleToggle(compact: true),
+                ),
+                ...?actions,
+              ],
+            ),
+            body: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      responsiveHorizontalPadding(context),
+                      AppSpacing.sm,
+                      responsiveHorizontalPadding(context),
+                      saveLabel != null
+                          ? formScrollBottomPadding(context) + keyboardInset
+                          : AppSpacing.lg + bottomInset + keyboardInset,
+                    ),
+                    child: ResponsiveContent(
+                      maxWidth: bodyMaxWidth ?? formContentMaxWidth(context),
+                      child: body,
+                    ),
+                  ),
+                ),
+                if (saveLabel != null)
+                  FormStickySaveBar(
+                    label: saveLabel!,
+                    onPressed: onSave,
+                    loading: saveLoading,
                   ),
               ],
             ),
-            fallbackRoute: fallbackRoute ?? '/menus',
-            actions: [
-              const Padding(
-                padding: EdgeInsetsDirectional.only(end: AppSpacing.xs),
-                child: LocaleToggle(compact: true),
-              ),
-              ...?actions,
-            ],
-          ),
-          body: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    responsiveHorizontalPadding(context),
-                    AppSpacing.sm,
-                    responsiveHorizontalPadding(context),
-                    saveLabel != null
-                        ? formScrollBottomPadding(context) + keyboardInset
-                        : AppSpacing.lg + bottomInset + keyboardInset,
-                  ),
-                  child: ResponsiveContent(
-                    maxWidth: bodyMaxWidth ?? formContentMaxWidth(context),
-                    child: body,
-                  ),
-                ),
-              ),
-              if (saveLabel != null)
-                FormStickySaveBar(
-                  label: saveLabel!,
-                  onPressed: onSave,
-                  loading: saveLoading,
-                ),
-            ],
           ),
         ),
       ),
@@ -421,17 +431,17 @@ class GateScreenShell extends ConsumerWidget {
                                 child: Icon(
                                   icon,
                                   size: 36,
-                                  color: AppColors.accentPurple
-                                      .withValues(alpha: 0.85),
+                                  color: AppColors.accentPurple.withValues(
+                                    alpha: 0.85,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.lg),
                               Text(
                                 title,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.copyWith(fontSize: 18),
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.titleLarge?.copyWith(fontSize: 18),
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: AppSpacing.sm),
@@ -444,9 +454,7 @@ class GateScreenShell extends ConsumerWidget {
                                 const SizedBox(height: AppSpacing.md),
                                 Text(
                                   note!,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyLarge
+                                  style: Theme.of(context).textTheme.bodyLarge
                                       ?.copyWith(
                                         fontSize: 13,
                                         color: AppColors.textSecondary,

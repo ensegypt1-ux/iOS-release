@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../features/auth/providers/auth_providers.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/dashboard/delete_entity_confirm_dialog.dart';
 import '../providers/menus_list_providers.dart';
 
@@ -37,9 +38,7 @@ Future<void> deleteMenuAndReturnToList({
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      EnsmenuNotification.error(context, e.toString());
     }
   }
 }

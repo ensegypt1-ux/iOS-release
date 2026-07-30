@@ -2,10 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/utils/price_format.dart';
 
-String getAnalyticsItemName(
-  Map<String, dynamic> item,
-  String locale,
-) {
+String getAnalyticsItemName(Map<String, dynamic> item, String locale) {
   final name = item['name']?.toString();
   final nameAr = item['nameAr']?.toString();
   final nameEn = item['nameEn']?.toString();
@@ -21,10 +18,7 @@ String formatMenuChartDate(String dateStr, String locale) {
   return DateFormat.MMMd(locale == 'ar' ? 'ar' : 'en').format(parsed.toLocal());
 }
 
-String resolveMenuCurrency({
-  String? summaryCurrency,
-  String? menuCurrency,
-}) {
+String resolveMenuCurrency({String? summaryCurrency, String? menuCurrency}) {
   final fromSummary = summaryCurrency?.trim();
   if (fromSummary != null && fromSummary.isNotEmpty) return fromSummary;
 
@@ -35,12 +29,17 @@ String resolveMenuCurrency({
 }
 
 String formatMenuCurrency(num amount, String currency, String locale) {
-  return formatMenuPrice(amount, resolveMenuCurrency(menuCurrency: currency), locale);
+  return formatMenuPrice(
+    amount,
+    resolveMenuCurrency(menuCurrency: currency),
+    locale,
+  );
 }
 
 String formatLocaleNumber(num value, String locale) {
-  return NumberFormat.decimalPattern(locale == 'ar' ? 'ar' : 'en')
-      .format(value);
+  return NumberFormat.decimalPattern(
+    locale == 'ar' ? 'ar' : 'en',
+  ).format(value);
 }
 
 String formatChangePercent(num value) {

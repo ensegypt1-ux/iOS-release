@@ -21,12 +21,18 @@ class MenuAnalyticsRepository {
       );
       final data = response.data;
       if (data == null || data.isEmpty) {
-        return MenuAnalyticsResponse.empty(period: period, currency: currency ?? 'SAR');
+        return MenuAnalyticsResponse.empty(
+          period: period,
+          currency: currency ?? 'SAR',
+        );
       }
       return MenuAnalyticsResponse.fromJson(data);
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
-        return MenuAnalyticsResponse.empty(period: period, currency: currency ?? 'SAR');
+        return MenuAnalyticsResponse.empty(
+          period: period,
+          currency: currency ?? 'SAR',
+        );
       }
       _client.throwApi(e, fallback: 'Failed to load analytics');
     }
@@ -42,10 +48,11 @@ class MenuAnalyticsRepository {
         queryParameters: {'page': 1, 'limit': 100},
       );
       final data = response.data ?? {};
-      final rawEntries = (data['entries'] as List? ?? data['calls'] as List? ?? [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      final rawEntries =
+          (data['entries'] as List? ?? data['calls'] as List? ?? [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
       final counts = <int, ({int id, String name, int count})>{};
 
       for (final entry in rawEntries) {
@@ -67,11 +74,7 @@ class MenuAnalyticsRepository {
               count: existing.count + quantity,
             );
           } else {
-            counts[menuItemId] = (
-              id: menuItemId,
-              name: name,
-              count: quantity,
-            );
+            counts[menuItemId] = (id: menuItemId, name: name, count: quantity);
           }
         }
       }
@@ -106,6 +109,8 @@ class MenuAnalyticsRepository {
   }
 }
 
-final menuAnalyticsRepositoryProvider = Provider<MenuAnalyticsRepository>((ref) {
+final menuAnalyticsRepositoryProvider = Provider<MenuAnalyticsRepository>((
+  ref,
+) {
   return MenuAnalyticsRepository(ref.watch(apiClientProvider));
 });

@@ -114,6 +114,14 @@ class MenuActivityLocalStore {
   Future<void> clearMenu(int menuId) async {
     await _prefs.remove(_key(menuId));
   }
+
+  /// Removes all locally stored activity events (all menus).
+  Future<void> clearAll() async {
+    final keys = _prefs.getKeys().where((k) => k.startsWith(_keyPrefix));
+    for (final key in keys) {
+      await _prefs.remove(key);
+    }
+  }
 }
 
 class MenuActivityRecorder {

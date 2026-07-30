@@ -10,11 +10,7 @@ const int kImportMinImageEdgePx = 720;
 /// Laplacian variance below this suggests a blurry image.
 const double kImportBlurVarianceThreshold = 95;
 
-enum ImportImageQualityIssue {
-  lowResolution,
-  blurry,
-  possiblyCropped,
-}
+enum ImportImageQualityIssue { lowResolution, blurry, possiblyCropped }
 
 class ImportImageQualityReport {
   const ImportImageQualityReport({
@@ -30,7 +26,9 @@ class ImportImageQualityReport {
   bool get hasWarnings => issues.isNotEmpty;
 }
 
-Future<ImportImageQualityReport?> analyzeImportImageQuality(String filePath) async {
+Future<ImportImageQualityReport?> analyzeImportImageQuality(
+  String filePath,
+) async {
   if (kIsWeb) return null;
   try {
     final file = File(filePath);
@@ -56,7 +54,9 @@ Future<ImportImageQualityReport?> analyzeImportImageQuality(String filePath) asy
     }
 
     final aspect = width / height;
-    if (aspect > 2.4 || aspect < 0.35 || (height > width * 3.2 && minEdge < 960)) {
+    if (aspect > 2.4 ||
+        aspect < 0.35 ||
+        (height > width * 3.2 && minEdge < 960)) {
       issues.add(ImportImageQualityIssue.possiblyCropped);
     }
 
@@ -94,12 +94,13 @@ Future<double> _laplacianVariance(ui.Image image) async {
   for (var y = 1; y < h - 1; y++) {
     for (var x = 1; x < w - 1; x++) {
       final c = gray[y * w + x];
-      final lap = (gray[(y - 1) * w + x] +
-              gray[(y + 1) * w + x] +
-              gray[y * w + (x - 1)] +
-              gray[y * w + (x + 1)] -
-              4 * c)
-          .abs();
+      final lap =
+          (gray[(y - 1) * w + x] +
+                  gray[(y + 1) * w + x] +
+                  gray[y * w + (x - 1)] +
+                  gray[y * w + (x + 1)] -
+                  4 * c)
+              .abs();
       laplacian.add(lap);
     }
   }

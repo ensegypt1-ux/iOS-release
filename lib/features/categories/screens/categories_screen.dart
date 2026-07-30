@@ -13,6 +13,7 @@ import '../../../shared/widgets/dashboard/catalog_list_cards.dart';
 import '../../../shared/widgets/dashboard/catalog_page_ui.dart';
 import '../../../shared/widgets/menu_ui.dart';
 import '../../../shared/widgets/mobile_floating_add_button.dart' show AppBarAddAction;
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/owner_tab_scaffold.dart';
 import '../../../theme/app_theme.dart';
 
@@ -149,9 +150,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _loading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     }
   }
@@ -217,9 +216,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       await _load(page: nextPage.clamp(1, totalPages));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     }
   }

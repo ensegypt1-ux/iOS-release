@@ -22,6 +22,7 @@ class OwnerTabScaffold extends ConsumerWidget {
     this.appBarBottom,
     this.backEnabled = true,
     this.additionalAppBarActions,
+    this.onConfirmLeave,
   });
 
   final int menuId;
@@ -34,7 +35,15 @@ class OwnerTabScaffold extends ConsumerWidget {
   final bool backEnabled;
   final List<Widget>? additionalAppBarActions;
 
-  void _handleBack(BuildContext context) {
+  /// When set, invoked before navigating away. Return `true` to leave.
+  final Future<bool> Function()? onConfirmLeave;
+
+  Future<void> _handleBack(BuildContext context) async {
+    if (onConfirmLeave != null) {
+      final allow = await onConfirmLeave!();
+      if (!allow) return;
+    }
+    if (!context.mounted) return;
     context.go(fallbackRoute ?? '/menus/$menuId');
   }
 
@@ -44,16 +53,21 @@ class OwnerTabScaffold extends ConsumerWidget {
 
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        _handleBack(context);
+        await _handleBack(context);
       },
       child: Directionality(
         textDirection: locale == 'ar' ? TextDirection.rtl : TextDirection.ltr,
         child: Scaffold(
           backgroundColor: AppColors.pageBackground,
           appBar: NestedScreenAppBar(
-            title: Text(title),
+            title: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              softWrap: false,
+            ),
             onBack: () => _handleBack(context),
             fallbackRoute: fallbackRoute ?? '/menus/$menuId',
             backEnabled: backEnabled,
@@ -61,7 +75,7 @@ class OwnerTabScaffold extends ConsumerWidget {
             actions: [
               ...?additionalAppBarActions,
               const Padding(
-                padding: EdgeInsetsDirectional.only(end: AppSpacing.xs),
+                padding: EdgeInsetsDirectional.only(end: AppSpacing.sm),
                 child: LocaleToggle(compact: true),
               ),
             ],

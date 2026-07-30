@@ -33,10 +33,7 @@ class MenuSnapshotItem {
 }
 
 class MenuSnapshot {
-  const MenuSnapshot({
-    this.categories = const [],
-    this.items = const [],
-  });
+  const MenuSnapshot({this.categories = const [], this.items = const []});
 
   final List<MenuSnapshotCategory> categories;
   final List<MenuSnapshotItem> items;

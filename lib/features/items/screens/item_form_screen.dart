@@ -6,10 +6,12 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/live_form_validation.dart';
 import '../../../core/utils/image_search_query.dart';
+import '../../../core/utils/mutation_payload.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/models/category.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/ensmenu_loading_screen.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/form_ui.dart';
 import '../../../shared/widgets/pexels_image_picker_sheet.dart';
 import '../../../shared/widgets/photo_picker_tile.dart';
@@ -19,11 +21,7 @@ import '../../menus/menu_health/menu_owner_refresh.dart';
 import '../utils/menu_item_options.dart';
 
 class ItemFormScreen extends ConsumerStatefulWidget {
-  const ItemFormScreen({
-    super.key,
-    required this.menuId,
-    this.itemId,
-  });
+  const ItemFormScreen({super.key, required this.menuId, this.itemId});
 
   final int menuId;
   final int? itemId;
@@ -53,23 +51,21 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
   bool _loading = false;
   bool _initialLoading = false;
   String? _validationHint;
+  Map<String, dynamic>? _originalPayload;
 
   bool get _isEdit => widget.itemId != null;
 
   @override
   void initState() {
     super.initState();
-    attachLiveFormListeners(
-      [
-        _nameEn,
-        _nameAr,
-        _descriptionEn,
-        _descriptionAr,
-        _price,
-        _discountPercent,
-      ],
-      _onFormChanged,
-    );
+    attachLiveFormListeners([
+      _nameEn,
+      _nameAr,
+      _descriptionEn,
+      _descriptionAr,
+      _price,
+      _discountPercent,
+    ], _onFormChanged);
     _init();
   }
 
@@ -91,17 +87,14 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
 
   @override
   void dispose() {
-    detachLiveFormListeners(
-      [
-        _nameEn,
-        _nameAr,
-        _descriptionEn,
-        _descriptionAr,
-        _price,
-        _discountPercent,
-      ],
-      _onFormChanged,
-    );
+    detachLiveFormListeners([
+      _nameEn,
+      _nameAr,
+      _descriptionEn,
+      _descriptionAr,
+      _price,
+      _discountPercent,
+    ], _onFormChanged);
     _nameEn.dispose();
     _nameAr.dispose();
     _descriptionEn.dispose();
@@ -115,7 +108,9 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
     setState(() => _initialLoading = true);
     final locale = ref.read(localeProvider);
     try {
-      final cats = await ref.read(categoriesRepositoryProvider).fetchCategories(
+      final cats = await ref
+          .read(categoriesRepositoryProvider)
+          .fetchCategories(
             menuId: widget.menuId,
             page: 1,
             limit: 500,
@@ -123,7 +118,9 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
           );
       _categories = cats.categories;
       if (_isEdit) {
-        final item = await ref.read(itemsRepositoryProvider).fetchItem(
+        final item = await ref
+            .read(itemsRepositoryProvider)
+            .fetchItem(
               menuId: widget.menuId,
               itemId: widget.itemId!,
               locale: locale,
@@ -145,17 +142,34 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
           _sizes = [];
         }
         _variants = itemVariantsFromModel(item.variants);
+        _originalPayload = _currentItemPayload(imageUrl: item.image);
       }
     } finally {
       if (mounted) setState(() => _initialLoading = false);
     }
   }
 
+  Map<String, dynamic> _currentItemPayload({String? imageUrl}) {
+    return buildItemSavePayload(
+      nameAr: _nameAr.text,
+      nameEn: _nameEn.text,
+      descriptionAr: _descriptionAr.text,
+      descriptionEn: _descriptionEn.text,
+      categoryId: _categoryId,
+      priceMode: _priceMode,
+      singlePriceText: _price.text,
+      sizes: _sizes,
+      variants: _variants,
+      discountPercentText: _discountPercent.text,
+      isAvailable: _isAvailable,
+      imageUrl: imageUrl ?? _remoteImageUrl,
+    );
+  }
+
   Future<String?> _uploadImageFile(String filePath) async {
-    final upload = await ref.read(uploadRepositoryProvider).uploadFile(
-          filePath: filePath,
-          type: 'menu-items',
-        );
+    final upload = await ref
+        .read(uploadRepositoryProvider)
+        .uploadFile(filePath: filePath, type: 'menu-items');
     final url = upload.url?.trim();
     if (url == null || url.isEmpty) {
       throw Exception('Upload did not return an image URL');
@@ -183,9 +197,7 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _uploadingImage = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     }
   }
@@ -276,8 +288,9 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
   ) {
     _touchFormState();
     setState(() {
-      _variants =
-          _variants.map((row) => row.id == id ? update(row) : row).toList();
+      _variants = _variants
+          .map((row) => row.id == id ? update(row) : row)
+          .toList();
     });
   }
 
@@ -310,9 +323,7 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
       priceRequired: s.t('itemPriceRequired'),
     );
     if (variantsError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(variantsError)),
-      );
+      EnsmenuNotification.error(context, variantsError);
       return false;
     }
 
@@ -321,12 +332,11 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
     final s = AppStrings(ref.read(localeProvider));
     if (!_formKey.currentState!.validate()) return;
     if (_categoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('categoryRequired'))),
-      );
+      EnsmenuNotification.warning(context, s.t('categoryRequired'));
       return;
     }
     if (!_validatePricing(s)) return;
@@ -339,23 +349,15 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
         imageUrl = await _uploadImageFile(_localFilePath!);
       }
 
-      final payload = buildItemSavePayload(
-        nameAr: _nameAr.text,
-        nameEn: _nameEn.text,
-        descriptionAr: _descriptionAr.text,
-        descriptionEn: _descriptionEn.text,
-        categoryId: _categoryId,
-        priceMode: _priceMode,
-        singlePriceText: _price.text,
-        sizes: _sizes,
-        variants: _variants,
-        discountPercentText: _discountPercent.text,
-        isAvailable: _isAvailable,
-        imageUrl: imageUrl,
-      );
+      final payload = _currentItemPayload(imageUrl: imageUrl);
 
       int? savedItemId;
       if (_isEdit) {
+        if (mutationPayloadEquals(payload, _originalPayload)) {
+          savedItemId = widget.itemId;
+          if (mounted) context.pop(savedItemId);
+          return;
+        }
         await ref.read(itemsRepositoryProvider).updateItem(
               widget.menuId,
               widget.itemId!,
@@ -363,10 +365,9 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
             );
         savedItemId = widget.itemId;
       } else {
-        savedItemId = await ref.read(itemsRepositoryProvider).createItem(
-              widget.menuId,
-              payload,
-            );
+        savedItemId = await ref
+            .read(itemsRepositoryProvider)
+            .createItem(widget.menuId, payload);
       }
 
       refreshMenuOwnerData(ref, widget.menuId);
@@ -374,19 +375,15 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
       if (mounted) context.pop(savedItemId);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  bool get _hasInvalidEnglish => hasInvalidEnglishFieldValues([
-        _nameEn.text,
-        _descriptionEn.text,
-      ]);
+  bool get _hasInvalidEnglish =>
+      hasInvalidEnglishFieldValues([_nameEn.text, _descriptionEn.text]);
 
   String? _firstSaveBlocker(AppStrings s) {
     if (_loading || _uploadingImage) return null;
@@ -586,9 +583,7 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
                         const SizedBox(height: AppSpacing.sm),
                         Text(
                           s.t('itemSizesSectionTitle'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelMedium
+                          style: Theme.of(context).textTheme.labelMedium
                               ?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.textSecondary,
@@ -631,17 +626,17 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
                                     s: s,
                                     onChanged: (patch) =>
                                         _updateSizeRow(row.id, (current) {
-                                      if (patch.nameAr != null) {
-                                        current.nameAr = patch.nameAr!;
-                                      }
-                                      if (patch.nameEn != null) {
-                                        current.nameEn = patch.nameEn!;
-                                      }
-                                      if (patch.price != null) {
-                                        current.price = patch.price!;
-                                      }
-                                      return current;
-                                    }),
+                                          if (patch.nameAr != null) {
+                                            current.nameAr = patch.nameAr!;
+                                          }
+                                          if (patch.nameEn != null) {
+                                            current.nameEn = patch.nameEn!;
+                                          }
+                                          if (patch.price != null) {
+                                            current.price = patch.price!;
+                                          }
+                                          return current;
+                                        }),
                                     onRemove: () => _removeSizeRow(row.id),
                                   ),
                                 );
@@ -715,17 +710,17 @@ class _ItemFormScreenState extends ConsumerState<ItemFormScreen> {
                         s: s,
                         onChanged: (patch) =>
                             _updateVariantRow(row.id, (current) {
-                          if (patch.labelAr != null) {
-                            current.labelAr = patch.labelAr!;
-                          }
-                          if (patch.labelEn != null) {
-                            current.labelEn = patch.labelEn!;
-                          }
-                          if (patch.price != null) {
-                            current.price = patch.price!;
-                          }
-                          return current;
-                        }),
+                              if (patch.labelAr != null) {
+                                current.labelAr = patch.labelAr!;
+                              }
+                              if (patch.labelEn != null) {
+                                current.labelEn = patch.labelEn!;
+                              }
+                              if (patch.price != null) {
+                                current.price = patch.price!;
+                              }
+                              return current;
+                            }),
                         onRemove: () => _removeVariantRow(row.id),
                       ),
                     );
@@ -860,9 +855,9 @@ class _OptionSectionHeader extends StatelessWidget {
             child: Text(
               '$count',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accentPurple,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: AppColors.accentPurple,
+              ),
             ),
           ),
         const Spacer(),
@@ -886,10 +881,10 @@ class _OptionSectionHeader extends StatelessWidget {
                   Text(
                     addLabel,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.accentPurple,
-                          fontSize: 12,
-                        ),
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.accentPurple,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -928,10 +923,10 @@ class _InlineFormError extends StatelessWidget {
             child: Text(
               message,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.error,
-                    fontWeight: FontWeight.w600,
-                    height: 1.35,
-                  ),
+                color: AppColors.error,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -1012,8 +1007,7 @@ class _CompactOptionRowCardState extends State<_CompactOptionRowCard> {
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.pageBackground,
                   borderRadius: BorderRadius.circular(8),
@@ -1021,9 +1015,9 @@ class _CompactOptionRowCardState extends State<_CompactOptionRowCard> {
                 child: Text(
                   '${widget.indexLabel} ${widget.index}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
               const Spacer(),
@@ -1050,8 +1044,7 @@ class _CompactOptionRowCardState extends State<_CompactOptionRowCard> {
                   label: widget.nameArLabel,
                   controller: _nameAr,
                   required: true,
-                  onChanged: (v) =>
-                      widget.onChanged(_RowFieldPatch(nameAr: v)),
+                  onChanged: (v) => widget.onChanged(_RowFieldPatch(nameAr: v)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1062,8 +1055,7 @@ class _CompactOptionRowCardState extends State<_CompactOptionRowCard> {
                   required: true,
                   englishOnly: true,
                   englishInvalidMessage: widget.s.t('englishFieldInvalid'),
-                  onChanged: (v) =>
-                      widget.onChanged(_RowFieldPatch(nameEn: v)),
+                  onChanged: (v) => widget.onChanged(_RowFieldPatch(nameEn: v)),
                 ),
               ),
             ],
@@ -1072,8 +1064,7 @@ class _CompactOptionRowCardState extends State<_CompactOptionRowCard> {
           AppTextFormField(
             label: widget.priceLabel,
             controller: _price,
-            keyboardType:
-                const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             required: true,
             onChanged: (v) => widget.onChanged(_RowFieldPatch(price: v)),
           ),
@@ -1155,8 +1146,7 @@ class _CompactVariantRowCardState extends State<_CompactVariantRowCard> {
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.pageBackground,
                   borderRadius: BorderRadius.circular(8),
@@ -1164,9 +1154,9 @@ class _CompactVariantRowCardState extends State<_CompactVariantRowCard> {
                 child: Text(
                   '${widget.indexLabel} ${widget.index}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
               const Spacer(),
@@ -1215,8 +1205,7 @@ class _CompactVariantRowCardState extends State<_CompactVariantRowCard> {
           AppTextFormField(
             label: widget.priceLabel,
             controller: _price,
-            keyboardType:
-                const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             required: true,
             onChanged: (v) => widget.onChanged(_VariantFieldPatch(price: v)),
           ),
@@ -1251,10 +1240,10 @@ class _CategoryDropdown extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<int>(

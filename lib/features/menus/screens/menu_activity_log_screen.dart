@@ -5,19 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
+import '../../../core/realtime/owner_realtime_providers.dart';
+import '../../../features/auth/providers/auth_providers.dart';
 import '../../../features/menus/data/activity_log_display.dart';
 import '../../../features/menus/data/activity_repository.dart';
-import '../../../features/auth/providers/auth_providers.dart';
-import '../data/menu_activity_recorder_provider.dart';
 import '../../../features/subscription/widgets/subscription_ui_tokens.dart';
-import '../../../core/subscription/subscription_gate.dart';
 import '../../../shared/models/menu_activity.dart';
 import '../../../shared/widgets/catalog_responsive.dart';
-import '../../../shared/widgets/dashboard/home_dashboard_widgets.dart';
 import '../../../shared/widgets/locale_toggle.dart';
 import '../../../shared/widgets/nested_screen_app_bar.dart';
 import '../../../theme/app_theme.dart';
+import '../data/menu_activity_recorder_provider.dart';
+import '../utils/scalable_activity_list.dart';
 
+/// Owner activity log — audit trail matching the web dashboard Activity Log.
 class MenuActivityLogScreen extends ConsumerStatefulWidget {
   const MenuActivityLogScreen({super.key, required this.menuId});
 
@@ -29,22 +30,20 @@ class MenuActivityLogScreen extends ConsumerStatefulWidget {
 }
 
 class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
-  static const _pageSize = 20;
-
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
-
   final _entries = <MenuActivityEntry>[];
+  final _seenIds = <String>{};
+
   var _page = 1;
   var _totalPages = 1;
   var _loading = true;
   var _loadingMore = false;
+  var _loadMoreError = false;
+  var _realtimeRefreshing = false;
   String? _error;
   Timer? _debounce;
   String _debouncedQuery = '';
-
-  bool get _isFreePlan =>
-      isFreePlanUser(ref.read(authControllerProvider).user?.subscription);
 
   @override
   void initState() {
@@ -64,7 +63,7 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
 
   void _onSearchChanged() {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () {
+    _debounce = Timer(const Duration(milliseconds: 350), () {
       final next = _searchController.text.trim();
       if (next == _debouncedQuery) return;
       setState(() => _debouncedQuery = next);
@@ -73,10 +72,12 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
   }
 
   void _onScroll() {
-    if (_loadingMore || _loading || _page >= _totalPages) return;
+    if (_loadingMore || _loading || _loadMoreError || _page >= _totalPages) {
+      return;
+    }
     if (!_scrollController.hasClients) return;
-    final pos = _scrollController.position;
-    if (pos.pixels >= pos.maxScrollExtent - 120) {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 160) {
       _loadMore();
     }
   }
@@ -85,26 +86,34 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _loadMoreError = false;
       _page = 1;
+      _totalPages = 1;
       _entries.clear();
+      _seenIds.clear();
     });
+
     try {
       final locale = ref.read(localeProvider);
       final page = await ref
           .read(activityRepositoryProvider)
-          .fetchAggregatedActivityLogs(
+          .fetchPagedActivityLogs(
             menuId: widget.menuId,
             locale: locale,
             page: 1,
-            limit: _pageSize,
+            limit: kOwnerActivityPageSize,
             query: _debouncedQuery.isEmpty ? null : _debouncedQuery,
-            includeProSources: !_isFreePlan,
+            includeLocal: true,
           );
       if (!mounted) return;
+      final added = appendUniqueActivityEntries(
+        seenIds: _seenIds,
+        incoming: page.entries,
+      );
       setState(() {
-        _entries.addAll(page.entries);
-        _page = page.page;
-        _totalPages = page.totalPages;
+        _entries.addAll(added);
+        _page = 1;
+        _totalPages = page.totalPages < 1 ? 1 : page.totalPages;
         _loading = false;
       });
     } catch (e) {
@@ -116,32 +125,91 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
     }
   }
 
-  Future<void> _loadMore() async {
-    if (_loadingMore || _page >= _totalPages) return;
-    setState(() => _loadingMore = true);
+  /// Silent refetch of the newest page after a live activity event.
+  Future<void> _refreshFromRealtime() async {
+    if (_loading || _realtimeRefreshing) return;
+    _realtimeRefreshing = true;
+
     try {
-      final nextPage = _page + 1;
       final locale = ref.read(localeProvider);
       final page = await ref
           .read(activityRepositoryProvider)
-          .fetchAggregatedActivityLogs(
+          .fetchPagedActivityLogs(
             menuId: widget.menuId,
             locale: locale,
-            page: nextPage,
-            limit: _pageSize,
+            page: 1,
+            limit: kOwnerActivityPageSize,
             query: _debouncedQuery.isEmpty ? null : _debouncedQuery,
-            includeProSources: !_isFreePlan,
+            includeLocal: true,
           );
       if (!mounted) return;
       setState(() {
-        _entries.addAll(page.entries);
-        _page = page.page;
-        _totalPages = page.totalPages;
+        if (_page <= 1) {
+          replaceActivityEntries(
+            target: _entries,
+            seenIds: _seenIds,
+            incoming: page.entries,
+          );
+        } else {
+          mergeRefreshedActivityEntries(
+            target: _entries,
+            seenIds: _seenIds,
+            incoming: page.entries,
+          );
+        }
+        _totalPages = page.totalPages < 1 ? 1 : page.totalPages;
+      });
+    } catch (_) {
+      // Keep the currently loaded audit trail.
+    } finally {
+      _realtimeRefreshing = false;
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || _page >= _totalPages) return;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = false;
+    });
+    final nextPage = _page + 1;
+    try {
+      final locale = ref.read(localeProvider);
+      final page = await ref
+          .read(activityRepositoryProvider)
+          .fetchPagedActivityLogs(
+            menuId: widget.menuId,
+            locale: locale,
+            page: nextPage,
+            limit: kOwnerActivityPageSize,
+            query: _debouncedQuery.isEmpty ? null : _debouncedQuery,
+            includeLocal: false,
+          );
+      if (!mounted) return;
+      final added = appendUniqueActivityEntries(
+        seenIds: _seenIds,
+        incoming: page.entries,
+      );
+      setState(() {
+        _page = nextPage;
+        _totalPages = page.totalPages < 1 ? 1 : page.totalPages;
+        _entries.addAll(added);
         _loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted) {
+        setState(() {
+          _loadingMore = false;
+          _loadMoreError = true;
+        });
+      }
     }
+  }
+
+  List<MenuActivityEntry> get _sortedEntries {
+    final list = List<MenuActivityEntry>.from(_entries);
+    sortNewestActivityFirst(list);
+    return list;
   }
 
   @override
@@ -153,6 +221,16 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
       final version = next[widget.menuId] ?? 0;
       final prevVersion = previous?[widget.menuId] ?? 0;
       if (version != prevVersion) _loadInitial();
+    });
+
+    // Keeps this menu subscribed to live order activity while the screen lives.
+    ref.watch(ownerRealtimeMenuProvider(widget.menuId));
+    ref.listen<OwnerOrderSignal>(ownerOrderSignalProvider(widget.menuId), (
+      previous,
+      next,
+    ) {
+      if (previous != null && previous.epoch == next.epoch) return;
+      unawaited(_refreshFromRealtime());
     });
 
     final locale = ref.watch(localeProvider);
@@ -183,44 +261,14 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: headerPadding.copyWith(bottom: SubSpacing.xs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    s.t('activityLogSubtitle'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                          height: 1.35,
-                        ),
-                  ),
-                  const SizedBox(height: SubSpacing.xs),
-                  TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: s.t('activitySearchHint'),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      isDense: true,
-                      filled: true,
-                      fillColor: AppColors.background,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                    ),
-                  ),
-                ],
+              padding: headerPadding.copyWith(bottom: SubSpacing.sm),
+              child: _AuditHeader(
+                subtitle: s.t('activityLogSubtitle'),
+                searchHint: s.t('activitySearchHint'),
+                controller: _searchController,
               ),
             ),
-            Expanded(child: _buildContent(context, s, headerPadding)),
+            Expanded(child: _buildContent(context, s, locale, headerPadding)),
           ],
         ),
       ),
@@ -230,11 +278,21 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
   Widget _buildContent(
     BuildContext context,
     AppStrings s,
+    String locale,
     EdgeInsets listPadding,
   ) {
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(strokeWidth: 2),
+      return ListView(
+        padding: listPadding.copyWith(top: 0),
+        children: const [
+          _AuditSkeletonCard(),
+          SizedBox(height: 12),
+          _AuditSkeletonCard(),
+          SizedBox(height: 12),
+          _AuditSkeletonCard(),
+          SizedBox(height: 12),
+          _AuditSkeletonCard(),
+        ],
       );
     }
 
@@ -246,105 +304,321 @@ class _MenuActivityLogScreenState extends ConsumerState<MenuActivityLogScreen> {
       );
     }
 
-    if (_entries.isEmpty) {
+    final sorted = _sortedEntries;
+    if (sorted.isEmpty) {
       return _EmptyBody(
         label: _debouncedQuery.isEmpty
             ? s.t('noRecentActivity')
             : s.t('activityNoResults'),
+        hint: _debouncedQuery.isEmpty ? s.t('activityHint') : null,
       );
     }
+
+    final footerCount = (_loadingMore || _loadMoreError) ? 1 : 0;
 
     return RefreshIndicator(
       onRefresh: _loadInitial,
       child: ListView.separated(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: listPadding.copyWith(top: 0),
-        itemCount: _entries.length + (_loadingMore ? 1 : 0),
-        separatorBuilder: (context, _) => const SizedBox(height: SubSpacing.xs),
+        padding: listPadding.copyWith(top: 0, bottom: 24),
+        itemCount: sorted.length + footerCount,
+        separatorBuilder: (context, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
-          if (index >= _entries.length) {
-            return const Padding(
-              padding: EdgeInsets.all(SubSpacing.sm),
-              child: Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+          if (index >= sorted.length) {
+            return OwnerListFooter(
+              loadingMore: _loadingMore,
+              loadMoreError: _loadMoreError,
+              errorLabel: s.t('activityLoadMoreError'),
+              retryLabel: s.t('retry'),
+              onRetry: _loadMore,
             );
           }
-          return _ActivityEntryCard(
-            entry: _entries[index],
-            locale: ref.read(localeProvider),
+          return _AuditActivityRow(
+            entry: sorted[index],
+            locale: locale,
             s: s,
+            onOpen: () => _openDetail(context, sorted[index], s, locale),
           );
         },
       ),
     );
   }
+
+  Future<void> _openDetail(
+    BuildContext context,
+    MenuActivityEntry entry,
+    AppStrings s,
+    String locale,
+  ) async {
+    final category = resolveAuditCategory(entry);
+    final (badgeBg, badgeFg) = auditCategoryBadgeColors(category);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                resolveAuditTitle(entry),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      auditCategoryLabel(s, category),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: badgeFg,
+                      ),
+                    ),
+                  ),
+                  if (entry.userName?.trim().isNotEmpty == true)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.person_outline_rounded,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          entry.userName!.trim(),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              if (!entry.isUndated && entry.createdAt.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  formatAuditActivityTime(entry.createdAt, locale),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
-class _ActivityEntryCard extends StatelessWidget {
-  const _ActivityEntryCard({
+class _AuditHeader extends StatelessWidget {
+  const _AuditHeader({
+    required this.subtitle,
+    required this.searchHint,
+    required this.controller,
+  });
+
+  final String subtitle;
+  final String searchHint;
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFF8FAFC),
+            Color(0xFFFFFFFF),
+            Color(0xFFF5F3FF),
+          ],
+        ),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF334155), Color(0xFF0F172A)],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.schedule_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF475569),
+                        height: 1.4,
+                        fontSize: 13,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: controller,
+            decoration: InputDecoration(
+              hintText: searchHint,
+              hintStyle: TextStyle(
+                color: AppColors.textSubtle,
+                fontSize: 13,
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 20,
+                color: AppColors.textSubtle,
+              ),
+              isDense: true,
+              filled: true,
+              fillColor: AppColors.background,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: AppColors.accentPurple.withValues(alpha: 0.55),
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Row card matching web `RecentActivityList` / audit timeline entry chrome.
+class _AuditActivityRow extends StatelessWidget {
+  const _AuditActivityRow({
     required this.entry,
     required this.locale,
     required this.s,
+    required this.onOpen,
   });
 
   final MenuActivityEntry entry;
   final String locale;
   final AppStrings s;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final category = resolveAuditCategory(entry);
-    final entityLabel = auditCategoryLabel(s, category);
-    final actionKind = resolveActivityActionKind(entry);
-    final (entityBgHex, entityFgHex) = auditCategoryColors(category);
-    final entityBadgeBg = _hexColor(entityBgHex).withValues(alpha: 0.12);
-    final entityBadgeFg = _hexColor(entityFgHex);
+    final (badgeBg, badgeFg) = auditCategoryBadgeColors(category);
+    final title = resolveAuditTitle(entry);
+    final timeLabel = entry.isUndated || entry.createdAt.isEmpty
+        ? ''
+        : formatAuditActivityTime(entry.createdAt, locale);
+    final actor = entry.userName?.trim();
 
-    final actionLabel = actionKind != null
-        ? activityActionKindLabel(s, actionKind)
-        : null;
-    final actionColors = actionKind != null
-        ? activityActionKindColors(actionKind)
-        : null;
-
-    final icon = _iconForEntry(entry);
-    final iconColor = _iconColorForEntry(category);
-
-    return Container(
-      padding: const EdgeInsets.all(SubSpacing.sm),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.textPrimary.withValues(alpha: 0.03),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+    return Material(
+      color: const Color(0xFFF8FAFC).withValues(alpha: 0.85),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: AppColors.pageBackground,
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: AppColors.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
                 ),
                 child: Icon(
-                  icon,
+                  auditCategoryIcon(category),
                   size: 16,
-                  color: iconColor,
+                  color: AppColors.accentPurple,
                 ),
               ),
               const SizedBox(width: 10),
@@ -352,186 +626,112 @@ class _ActivityEntryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (actionLabel != null && actionColors != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _hexColor(actionColors.$1)
-                                .withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            actionLabel,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: _hexColor(actionColors.$2),
-                            ),
-                          ),
-                        ),
-                      ),
                     Text(
-                      entry.title,
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
+                        color: Color(0xFF1E293B),
+                        height: 1.3,
                       ),
                     ),
-                    if (entry.entityName != null &&
-                        entry.entityName!.trim().isNotEmpty &&
-                        !entry.title.contains(entry.entityName!.trim()))
-                      Text(
-                        entry.entityName!.trim(),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            auditCategoryLabel(s, category),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: badgeFg,
+                            ),
+                          ),
                         ),
-                      ),
-                    if (entry.orderId != null && entry.orderId!.isNotEmpty)
-                      Text(
-                        '${s.t('activityOrderId')}: #${entry.orderId}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSubtle,
-                        ),
-                      ),
+                        if (actor != null && actor.isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.person_outline_rounded,
+                                size: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                actor,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: entityBadgeBg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  entityLabel,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: entityBadgeFg,
+              if (timeLabel.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 0,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 148),
+                    child: Text(
+                      timeLabel,
+                      textAlign: TextAlign.end,
+                      softWrap: true,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
-          if (entry.entityType == 'order' && entry.actionType.isNotEmpty) ...[
-            const SizedBox(height: SubSpacing.xs),
-            _MetaChip(
-              label: activityActionBadgeLabel(entry, locale),
-            ),
-          ],
-          const SizedBox(height: SubSpacing.xs),
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            children: [
-              if (entry.userName != null && entry.userName!.trim().isNotEmpty)
-                _MetaRow(
-                  icon: Icons.person_outline_rounded,
-                  text: entry.userName!.trim(),
-                ),
-              if (entry.itemCount > 0)
-                _MetaRow(
-                  icon: Icons.restaurant_menu_outlined,
-                  text: '${entry.itemCount} ${s.t('importReviewItems')}',
-                ),
-              if (entry.totalPrice != null)
-                _MetaRow(
-                  icon: Icons.payments_outlined,
-                  text: entry.totalPrice!.toStringAsFixed(1),
-                ),
-              if (entry.createdAt.isNotEmpty)
-                _MetaRow(
-                  icon: Icons.schedule_rounded,
-                  text: formatDashboardRelativeTime(entry.createdAt, locale),
-                ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
-
-  Color _hexColor(String hex) {
-    final cleaned = hex.replaceAll('#', '').trim();
-    final value = cleaned.length == 6 ? 'FF$cleaned' : cleaned;
-    return Color(int.parse(value, radix: 16));
-  }
-
-  IconData _iconForEntry(MenuActivityEntry entry) {
-    final type = entry.entityType.trim().toLowerCase();
-    return switch (type) {
-      'order' => Icons.receipt_long_rounded,
-      'item' => Icons.restaurant_rounded,
-      'category' => Icons.folder_open_rounded,
-      'staff' => Icons.people_outline_rounded,
-      'table' => Icons.table_bar_rounded,
-      'ad' => Icons.campaign_outlined,
-      'settings' => Icons.settings_rounded,
-      _ => Icons.history_rounded,
-    };
-  }
-
-  Color _iconColorForEntry(AuditActionCategory category) {
-    final (bgHex, fgHex) = auditCategoryColors(category);
-    return _hexColor(fgHex);
-  }
 }
 
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.label});
-
-  final String label;
+class _AuditSkeletonCard extends StatelessWidget {
+  const _AuditSkeletonCard();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      height: 72,
       decoration: BoxDecoration(
-        color: AppColors.pageBackground,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.border),
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: AppColors.textSubtle),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-        ),
-      ],
     );
   }
 }
 
 class _EmptyBody extends StatelessWidget {
-  const _EmptyBody({required this.label});
+  const _EmptyBody({required this.label, this.hint});
 
   final String label;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -541,10 +741,18 @@ class _EmptyBody extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.history_rounded,
-              size: 44,
-              color: AppColors.textSubtle,
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(
+                Icons.schedule_rounded,
+                size: 28,
+                color: AppColors.textSubtle,
+              ),
             ),
             const SizedBox(height: SubSpacing.sm),
             Text(
@@ -553,8 +761,21 @@ class _EmptyBody extends StatelessWidget {
               style: const TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
+            if (hint != null && hint!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.textSubtle,
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+            ],
           ],
         ),
       ),

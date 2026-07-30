@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../shared/widgets/ensmenu_notification.dart';
+
 /// Strips formatting and optional `tel:` prefix; keeps a single leading `+`.
 String normalizePhoneForTel(String input) {
   var raw = input.trim();
@@ -49,16 +51,9 @@ String _linkLaunchFailedMessage(BuildContext context) {
       : 'Unable to open this link.';
 }
 
-void _showLaunchFailureSnackBar(BuildContext context, String message) {
+void _showLaunchFailureNotification(BuildContext context, String message) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  EnsmenuNotification.error(context, message);
 }
 
 Future<bool> _launchUri(
@@ -69,7 +64,7 @@ Future<bool> _launchUri(
   try {
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && context != null && context.mounted) {
-      _showLaunchFailureSnackBar(
+      _showLaunchFailureNotification(
         context,
         unavailableMessage ?? _linkLaunchFailedMessage(context),
       );
@@ -77,7 +72,7 @@ Future<bool> _launchUri(
     return launched;
   } on Exception {
     if (context != null && context.mounted) {
-      _showLaunchFailureSnackBar(
+      _showLaunchFailureNotification(
         context,
         unavailableMessage ?? _linkLaunchFailedMessage(context),
       );
@@ -90,7 +85,7 @@ Future<bool> _launchUri(
 Future<bool> launchPhoneCall(BuildContext context, String phone) async {
   final normalized = normalizePhoneForTel(phone);
   if (normalized.isEmpty) {
-    _showLaunchFailureSnackBar(context, _dialerUnavailableMessage(context));
+    _showLaunchFailureNotification(context, _dialerUnavailableMessage(context));
     return false;
   }
 
@@ -104,7 +99,7 @@ Future<bool> launchPhoneCall(BuildContext context, String phone) async {
 Future<bool> launchEmail(BuildContext context, String email) {
   final trimmed = email.trim();
   if (trimmed.isEmpty) {
-    _showLaunchFailureSnackBar(context, _linkLaunchFailedMessage(context));
+    _showLaunchFailureNotification(context, _linkLaunchFailedMessage(context));
     return Future.value(false);
   }
 

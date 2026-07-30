@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/routing/navigator_keys.dart';
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../providers/auth_providers.dart';
 
 /// Centralized owner logout entry point for all UI surfaces.
@@ -26,7 +27,5 @@ Future<void> performOwnerLogout(
       : rootNavigatorKey.currentContext;
   if (messengerContext == null || !messengerContext.mounted) return;
 
-  ScaffoldMessenger.of(messengerContext).showSnackBar(
-    SnackBar(content: Text(message)),
-  );
+  EnsmenuNotification.error(messengerContext, message);
 }

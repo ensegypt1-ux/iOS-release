@@ -5,12 +5,7 @@ import 'import_save_plan.dart';
 import 'import_snapshot.dart';
 import 'menu_import_repository.dart';
 
-enum ImportConfirmQuality {
-  clean,
-  duplicates,
-  problems,
-  mixedCurrency,
-}
+enum ImportConfirmQuality { clean, duplicates, problems, mixedCurrency }
 
 class ImportDuplicateDetail {
   const ImportDuplicateDetail({
@@ -150,15 +145,15 @@ ImportConfirmSummary buildImportConfirmSummary({
     }
   }
 
-  final hasCriticalIssues = review.issues.any(
+  final hasCriticalIssues =
+      review.issues.any(
         (i) =>
             i.type == ImportIssueType.missingPrice ||
             i.type == ImportIssueType.categoryMissingName ||
             i.type == ImportIssueType.priceConflict ||
             (i.type == ImportIssueType.missingNameAr &&
                 i.label.trim().isEmpty) ||
-            (i.type == ImportIssueType.missingNameEn &&
-                i.label.trim().isEmpty),
+            (i.type == ImportIssueType.missingNameEn && i.label.trim().isEmpty),
       ) ||
       itemsToAdd == 0;
 

@@ -3,11 +3,7 @@ import 'import_duplicate_utils.dart';
 import 'import_save_plan.dart';
 import 'menu_import_repository.dart';
 
-enum SaveBlockingReason {
-  missingPrice,
-  missingNameAr,
-  missingNameEn,
-}
+enum SaveBlockingReason { missingPrice, missingNameAr, missingNameEn }
 
 class SaveBlockingError {
   const SaveBlockingError({
@@ -64,25 +60,29 @@ List<SaveBlockingError> collectBlockingPriceErrors(
             final label = variant.labelAr?.isNotEmpty == true
                 ? variant.labelAr!
                 : (variant.labelEn?.isNotEmpty == true
-                    ? variant.labelEn!
-                    : variant.label);
-            errors.add(SaveBlockingError(
-              refId: variant.id,
-              type: 'variant',
-              nameAr: joinImportName(item.nameAr, variant.labelAr ?? label),
-              nameEn: joinImportName(item.nameEn, variant.labelEn ?? label),
-              reason: SaveBlockingReason.missingPrice,
-            ));
+                      ? variant.labelEn!
+                      : variant.label);
+            errors.add(
+              SaveBlockingError(
+                refId: variant.id,
+                type: 'variant',
+                nameAr: joinImportName(item.nameAr, variant.labelAr ?? label),
+                nameEn: joinImportName(item.nameEn, variant.labelEn ?? label),
+                reason: SaveBlockingReason.missingPrice,
+              ),
+            );
           }
         }
       } else if (item.price == null || !item.price!.isFinite) {
-        errors.add(SaveBlockingError(
-          refId: item.id,
-          type: 'item',
-          nameAr: item.nameAr,
-          nameEn: item.nameEn,
-          reason: SaveBlockingReason.missingPrice,
-        ));
+        errors.add(
+          SaveBlockingError(
+            refId: item.id,
+            type: 'item',
+            nameAr: item.nameAr,
+            nameEn: item.nameEn,
+            reason: SaveBlockingReason.missingPrice,
+          ),
+        );
       }
     }
   }
@@ -102,13 +102,15 @@ List<SaveBlockingError> collectBlockingNameErrors(
     required String nameEn,
     required SaveBlockingReason reason,
   }) {
-    errors.add(SaveBlockingError(
-      refId: refId,
-      type: type,
-      nameAr: nameAr,
-      nameEn: nameEn,
-      reason: reason,
-    ));
+    errors.add(
+      SaveBlockingError(
+        refId: refId,
+        type: type,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        reason: reason,
+      ),
+    );
   }
 
   for (final category in categories) {
@@ -160,8 +162,14 @@ List<SaveBlockingError> collectBlockingNameErrors(
           pushNameError(
             refId: variant.id,
             type: 'variant',
-            nameAr: joinImportName(item.nameAr, variant.labelAr ?? variant.label),
-            nameEn: joinImportName(item.nameEn, variant.labelEn ?? variant.label),
+            nameAr: joinImportName(
+              item.nameAr,
+              variant.labelAr ?? variant.label,
+            ),
+            nameEn: joinImportName(
+              item.nameEn,
+              variant.labelEn ?? variant.label,
+            ),
             reason: SaveBlockingReason.missingNameAr,
           );
         }
@@ -169,8 +177,14 @@ List<SaveBlockingError> collectBlockingNameErrors(
           pushNameError(
             refId: variant.id,
             type: 'variant',
-            nameAr: joinImportName(item.nameAr, variant.labelAr ?? variant.label),
-            nameEn: joinImportName(item.nameEn, variant.labelEn ?? variant.label),
+            nameAr: joinImportName(
+              item.nameAr,
+              variant.labelAr ?? variant.label,
+            ),
+            nameEn: joinImportName(
+              item.nameEn,
+              variant.labelEn ?? variant.label,
+            ),
             reason: SaveBlockingReason.missingNameEn,
           );
         }

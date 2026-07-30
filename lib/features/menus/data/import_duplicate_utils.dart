@@ -33,10 +33,7 @@ _ItemMatch _findMatchingItemInCategory({
   return const _ItemMatch(_ItemMatchKind.none);
 }
 
-void _applyVariantDuplicateMeta(
-  ImportReviewVariant variant,
-  _ItemMatch match,
-) {
+void _applyVariantDuplicateMeta(ImportReviewVariant variant, _ItemMatch match) {
   if (match.kind == _ItemMatchKind.none) {
     variant.duplicateMeta = null;
     return;
@@ -58,10 +55,7 @@ void _applyVariantDuplicateMeta(
   );
 }
 
-void _applyItemDuplicateMeta(
-  ImportReviewItem item,
-  _ItemMatch match,
-) {
+void _applyItemDuplicateMeta(ImportReviewItem item, _ItemMatch match) {
   if (match.kind == _ItemMatchKind.none) {
     item.duplicateMeta = null;
     return;
@@ -96,8 +90,8 @@ void _annotateItemAgainstSnapshot({
       final label = variant.labelAr?.trim().isNotEmpty == true
           ? variant.labelAr!
           : (variant.labelEn?.trim().isNotEmpty == true
-              ? variant.labelEn!
-              : variant.label);
+                ? variant.labelEn!
+                : variant.label);
       final price = variant.price;
       if (price == null || !price.isFinite) continue;
 
@@ -121,12 +115,14 @@ void _annotateItemAgainstSnapshot({
       (v) => v.duplicateMeta?.status == 'exact_duplicate',
     );
     if (hasConflict) {
-      final conflict = variants
-          .firstWhere((v) => v.duplicateMeta?.status == 'price_conflict');
+      final conflict = variants.firstWhere(
+        (v) => v.duplicateMeta?.status == 'price_conflict',
+      );
       item.duplicateMeta = conflict.duplicateMeta;
     } else if (hasExact) {
-      final exact = variants
-          .firstWhere((v) => v.duplicateMeta?.status == 'exact_duplicate');
+      final exact = variants.firstWhere(
+        (v) => v.duplicateMeta?.status == 'exact_duplicate',
+      );
       item.duplicateMeta = exact.duplicateMeta;
     } else {
       item.duplicateMeta = null;
@@ -173,9 +169,7 @@ void _annotateDraftItemDuplicates(List<ImportReviewCategory> categories) {
       }
       final priceA = a.item.price;
       final priceB = b.item.price;
-      if (priceA != null &&
-          priceB != null &&
-          !pricesMatch(priceA, priceB)) {
+      if (priceA != null && priceB != null && !pricesMatch(priceA, priceB)) {
         a.item.duplicateMeta ??= ImportDuplicateMeta(
           status: 'price_conflict',
           resolution: ImportDuplicateResolution.edit,

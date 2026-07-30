@@ -7,6 +7,8 @@ import '../../core/l10n/app_strings.dart';
 import '../../features/auth/providers/auth_providers.dart';
 import '../models/pexels_photo.dart';
 import '../../theme/app_theme.dart';
+import 'ens_network_image.dart';
+import 'ensmenu_notification.dart';
 
 /// Bottom sheet for Pexels image search (mirrors web `PexelsImagePickerModal`).
 class PexelsImagePickerSheet extends ConsumerStatefulWidget {
@@ -29,10 +31,8 @@ class PexelsImagePickerSheet extends ConsumerStatefulWidget {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => PexelsImagePickerSheet(
-        locale: locale,
-        defaultQuery: defaultQuery,
-      ),
+      builder: (context) =>
+          PexelsImagePickerSheet(locale: locale, defaultQuery: defaultQuery),
     );
   }
 
@@ -97,9 +97,9 @@ class _PexelsImagePickerSheetState
 
   Future<void> _runSearch(String query) async {
     try {
-      final result = await ref.read(imageSearchRepositoryProvider).search(
-            query: query,
-          );
+      final result = await ref
+          .read(imageSearchRepositoryProvider)
+          .search(query: query);
       if (!mounted) return;
       setState(() {
         _photos = result.photos;
@@ -113,9 +113,7 @@ class _PexelsImagePickerSheetState
         _searching = false;
         _searchCompleted = true;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      EnsmenuNotification.error(context, e.toString());
     }
   }
 
@@ -143,165 +141,179 @@ class _PexelsImagePickerSheetState
       maxChildSize: 0.95,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.background,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.t('pexelsSearchTitle'),
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            s.t('pexelsSearchHint'),
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  fontSize: 11,
-                                  color: AppColors.textSecondary,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: TextField(
-                  controller: _queryController,
-                  autofocus: widget.defaultQuery.trim().isEmpty,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: s.t('pexelsSearchPlaceholder'),
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: 8,
-                    ),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.sm,
                   ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Expanded(
-                child: showLoading
-                    ? Center(
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
                             Text(
-                              s.t('pexelsSearching'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: AppColors.textSecondary),
+                              s.t('pexelsSearchTitle'),
+                              softWrap: true,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.t('pexelsSearchHint'),
+                              softWrap: true,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
                             ),
                           ],
                         ),
-                      )
-                    : showNoResults
-                        ? Center(
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: TextField(
+                    controller: _queryController,
+                    autofocus: widget.defaultQuery.trim().isEmpty,
+                    style: const TextStyle(fontSize: 13),
+                    scrollPadding: EdgeInsets.only(
+                      bottom: 80 + MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: s.t('pexelsSearchPlaceholder'),
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 8,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Expanded(
+                  child: showLoading
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                s.t('pexelsSearching'),
+                                softWrap: true,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
+                        )
+                      : showNoResults
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
                             child: Text(
                               s.t('pexelsNoResults'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: AppColors.textSecondary),
                             ),
-                          )
-                        : _photos.isEmpty
-                            ? Center(
-                                child: Text(
-                                  s.t('pexelsSearchPlaceholder'),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(
-                                        color: AppColors.textSecondary,
-                                      ),
-                                ),
-                              )
-                            : GridView.builder(
-                                controller: scrollController,
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.md,
-                                  0,
-                                  AppSpacing.md,
-                                  AppSpacing.md,
-                                ),
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 3,
-                                  crossAxisSpacing: AppSpacing.sm,
-                                  mainAxisSpacing: AppSpacing.sm,
-                                  childAspectRatio: 1,
-                                ),
-                                itemCount: _photos.length,
-                                itemBuilder: (context, index) {
-                                  final photo = _photos[index];
-                                  final selecting = _selectingId == photo.id;
-                                  return _PhotoTile(
-                                    photo: photo,
-                                    selecting: selecting,
-                                    onTap: () => _selectPhoto(photo),
-                                  );
-                                },
+                          ),
+                        )
+                      : _photos.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Text(
+                              s.t('pexelsSearchPlaceholder'),
+                              softWrap: true,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        )
+                      : GridView.builder(
+                          controller: scrollController,
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            0,
+                            AppSpacing.md,
+                            AppSpacing.md,
+                          ),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                crossAxisSpacing: AppSpacing.sm,
+                                mainAxisSpacing: AppSpacing.sm,
+                                childAspectRatio: 1,
                               ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.xs,
-                  AppSpacing.md,
-                  AppSpacing.sm,
+                          itemCount: _photos.length,
+                          itemBuilder: (context, index) {
+                            final photo = _photos[index];
+                            final selecting = _selectingId == photo.id;
+                            return _PhotoTile(
+                              photo: photo,
+                              selecting: selecting,
+                              onTap: () => _selectPhoto(photo),
+                            );
+                          },
+                        ),
                 ),
-                child: Text(
-                  s.t('pexelsAttribution'),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 10,
-                        color: AppColors.textSubtle,
-                      ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                  ),
+                  child: Text(
+                    s.t('pexelsAttribution'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontSize: 10,
+                      color: AppColors.textSubtle,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -331,10 +343,12 @@ class _PhotoTile extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(
-              photo.src.medium.isNotEmpty ? photo.src.medium : photo.src.small,
+            EnsNetworkImage(
+              imageUrl: photo.src.medium.isNotEmpty
+                  ? photo.src.medium
+                  : photo.src.small,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => const ColoredBox(
+              placeholder: const ColoredBox(
                 color: AppColors.pageBackground,
                 child: Icon(Icons.broken_image_outlined, size: 20),
               ),

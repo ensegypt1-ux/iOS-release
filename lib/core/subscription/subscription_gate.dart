@@ -1,5 +1,6 @@
 import '../../shared/models/auth_user.dart';
 import '../l10n/app_strings.dart';
+import 'plan_capabilities.dart';
 
 /// Account plan tier for owner UI (mirrors web subscription naming).
 enum OwnerPlanTier { free, pro, custom }
@@ -45,6 +46,13 @@ bool isFreePlanUser(SubscriptionInfo? subscription) {
   return false;
 }
 
+/// Mirrors web `src/lib/subscriptionMenus.ts` — `isProSubscription`.
+bool isProSubscription(SubscriptionInfo? subscription) {
+  if (subscription == null) return false;
+  final name = subscription.planName.toLowerCase().trim();
+  return name == 'pro';
+}
+
 /// Mirrors web `Dashboard/data.ts` `proFeature: true` nav keys.
 enum ProFeatureKey {
   tables,
@@ -64,9 +72,53 @@ const Set<ProFeatureKey> kProOnlyFeatures = {
 
 bool isProFeature(ProFeatureKey feature) => kProOnlyFeatures.contains(feature);
 
-/// Mirrors web `DashboardSidebar.isItemLocked`.
+/// Resolves the effective [PlanCapabilities] for the current subscription,
+/// falling back to free-tier defaults when there is no active subscription.
+PlanCapabilities resolveCapabilities(SubscriptionInfo? subscription) {
+  return subscription?.resolvedCapabilities ?? PlanCapabilities.freeDefaults;
+}
+
+/// Mirrors web `DashboardSidebar.isItemLocked`, but resolves against the
+/// granular [PlanCapabilities] instead of a blanket free/pro check so
+/// Custom plans unlock exactly what their capabilities grant.
+///
+/// Every branch is derived from a backend capability or numeric limit — plan
+/// names must never decide feature access.
 bool isProFeatureLocked(SubscriptionInfo? subscription, ProFeatureKey feature) {
-  return isProFeature(feature) && isFreePlanUser(subscription);
+  final caps = resolveCapabilities(subscription);
+  return switch (feature) {
+    ProFeatureKey.tables => !caps.tableOrderingQr,
+    ProFeatureKey.orders => !caps.tableOrderingQr,
+    // Express has no capability for basic delivery orders (only
+    // `advancedDeliveryMaps` for the map UI), so the screen stays reachable on
+    // every plan and the map surfaces gate on the capability instead.
+    ProFeatureKey.deliveryOrders => false,
+    ProFeatureKey.staff => !caps.staffAndTables,
+    // `maxAdsPerMenu`: 0 locks the feature, -1 is unlimited, any positive
+    // number is enforced per menu by the advertisements screen.
+    ProFeatureKey.advertisements => caps.maxAdsPerMenu == 0,
+  };
+}
+
+/// Ad slots granted by the plan for one menu; `null` means unlimited.
+int? resolveMaxAdsPerMenu(SubscriptionInfo? subscription) {
+  final caps = resolveCapabilities(subscription);
+  return caps.unlimitedAds ? null : caps.maxAdsPerMenu;
+}
+
+/// Whether another advertisement fits in the plan for this menu.
+bool canCreateAdvertisement(
+  SubscriptionInfo? subscription, {
+  required int currentCount,
+}) {
+  final limit = resolveMaxAdsPerMenu(subscription);
+  if (limit == null) return true;
+  return currentCount < limit;
+}
+
+/// Delivery zone maps / map pickers (Express `advancedDeliveryMaps`).
+bool canUseAdvancedDeliveryMaps(SubscriptionInfo? subscription) {
+  return resolveCapabilities(subscription).advancedDeliveryMaps;
 }
 
 /// PRO badge only when the item is locked for the current plan (web sidebar).
@@ -77,8 +129,10 @@ bool showProBadgeForFeature(
   return isProFeatureLocked(subscription, feature);
 }
 
+/// Effective max menus for the account, honoring `effectiveMaxMenus` /
+/// purchased `extraMenus` when present (mirrors web `resolvedMaxMenus`).
 int resolveMaxMenus(SubscriptionInfo? subscription) {
-  return subscription?.maxMenus ?? 1;
+  return subscription?.resolvedMaxMenus ?? 1;
 }
 
 int resolveMaxProductsPerMenu(SubscriptionInfo? subscription) {

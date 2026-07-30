@@ -9,6 +9,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/owner_api_client.dart';
 import '../../features/auth/providers/auth_providers.dart';
+import '../../shared/widgets/ensmenu_notification.dart';
 import '../../theme/app_theme.dart';
 import 'google_play_services_dialog.dart';
 
@@ -50,14 +51,17 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
     return false;
   }
 
-  void _showGoogleSignInFailed(AppStrings s, String locale, [String? rawMessage]) {
+  void _showGoogleSignInFailed(
+    AppStrings s,
+    String locale, [
+    String? rawMessage,
+  ]) {
     if (!mounted) return;
     final message = googleSignInUserMessage(locale, raw: rawMessage);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 5),
-      ),
+    EnsmenuNotification.error(
+      context,
+      message,
+      duration: const Duration(seconds: 5),
     );
   }
 
@@ -82,9 +86,7 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('loginSuccess'))),
-      );
+      EnsmenuNotification.success(context, s.t('loginSuccess'));
     } on GooglePlayServicesNotAvailable catch (e) {
       await _showPlayServicesDialog(e.issue);
     } on GoogleSignInException catch (e) {
@@ -106,8 +108,9 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
 
     final locale = ref.watch(localeProvider);
     final s = AppStrings(locale);
-    final authLoading =
-        ref.watch(authControllerProvider.select((a) => a.isLoading));
+    final authLoading = ref.watch(
+      authControllerProvider.select((a) => a.isLoading),
+    );
     final isBusy = _loading || authLoading || widget.disabled;
 
     return Column(
@@ -118,8 +121,8 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
           _AuthSocialDivider(label: s.t('orLoginWith')),
           const SizedBox(height: 14),
         ],
-        SizedBox(
-          height: 44,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
           child: OutlinedButton(
             onPressed: isBusy ? null : _handlePress,
             style: OutlinedButton.styleFrom(
@@ -130,7 +133,7 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
                 borderRadius: BorderRadius.circular(AppRadii.button),
               ),
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
             child: isBusy
                 ? const SizedBox(
@@ -143,12 +146,17 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
                     children: [
                       const _GoogleGIcon(size: 18),
                       const SizedBox(width: 10),
-                      Text(
-                        s.t('continueWithGoogle'),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                      Flexible(
+                        child: Text(
+                          s.t('continueWithGoogle'),
+                          textAlign: TextAlign.center,
+                          softWrap: true,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                            height: 1.25,
+                          ),
                         ),
                       ),
                     ],
@@ -175,9 +183,9 @@ class _AuthSocialDivider extends StatelessWidget {
           child: Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 10,
-                  color: AppColors.textSecondary,
-                ),
+              fontSize: 10,
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
         const Expanded(child: Divider(height: 1, color: AppColors.border)),

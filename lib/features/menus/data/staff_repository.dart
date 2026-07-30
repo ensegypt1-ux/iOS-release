@@ -3,44 +3,68 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/utils/json_parsers.dart';
-import 'menu_activity_local_store.dart';
-import 'menu_activity_recorder_provider.dart';
 
 class MenuStaffMember {
   const MenuStaffMember({
     required this.id,
     required this.menuId,
     required this.name,
-    required this.role,
     required this.isActive,
+    this.menuIds = const [],
+    this.roleId,
+    this.roleName,
+    this.legacyRole,
     this.email,
     this.phone,
     this.createdAt,
   });
 
   final int id;
+
+  /// Deprecated legacy anchor, kept for display only — the backend re-points
+  /// it to `menuIds.first`. Access is decided by [menuIds] (MenuStaffGrants).
   final int menuId;
+
+  /// Menus this member may work on (grants). Authoritative.
+  final List<int> menuIds;
   final String name;
-  final String role;
   final bool isActive;
+  final int? roleId;
+  final String? roleName;
+
+  /// Legacy `waiter`/`cashier` text kept for backward-compatible display only.
+  final String? legacyRole;
   final String? email;
   final String? phone;
   final String? createdAt;
 
   bool get isCashier {
-    final r = role.toLowerCase().trim();
+    final r = (legacyRole ?? '').toLowerCase().trim();
     return r == 'cashier' || r == 'casher';
   }
 
-  bool get isWaiter => !isCashier;
+  String displayRoleName(String fallback) {
+    final resolved = roleName?.trim() ?? '';
+    return resolved.isNotEmpty ? resolved : fallback;
+  }
 
   factory MenuStaffMember.fromJson(Map<String, dynamic> json) {
+    final roleIdRaw = json['roleId'];
+    final menuIdsRaw = json['menuIds'];
     return MenuStaffMember(
       id: parseIntSafe(json['id']),
       menuId: parseIntSafe(json['menuId']),
+      menuIds: menuIdsRaw is List
+          ? menuIdsRaw
+                .map(parseIntSafe)
+                .where((id) => id > 0)
+                .toList(growable: false)
+          : const [],
       name: json['name']?.toString().trim() ?? '',
-      role: normalizeStaffRole(json['role']?.toString()),
       isActive: parseBoolSafe(json['isActive'], defaultValue: true),
+      roleId: roleIdRaw == null ? null : parseIntSafe(roleIdRaw),
+      roleName: json['roleName']?.toString(),
+      legacyRole: json['role']?.toString(),
       email: json['email']?.toString(),
       phone: json['phone']?.toString(),
       createdAt: json['createdAt']?.toString(),
@@ -48,18 +72,15 @@ class MenuStaffMember {
   }
 }
 
-String normalizeStaffRole(String? raw) {
-  final s = (raw ?? '').trim().toLowerCase();
-  if (s == 'casher' || s == 'cashier') return 'cashier';
-  return 'waiter';
-}
-
+/// Read-only per-menu roster. Writes moved to [AccountStaffRepository]:
+/// `POST/PUT/DELETE /owner/menus/:menuId/staff` never touch `MenuStaffGrants`,
+/// so a member created there is invisible to every grant-aware endpoint.
 class StaffRepository {
-  StaffRepository(this._client, this._recorder);
+  StaffRepository(this._client);
 
   final OwnerApiClient _client;
-  final MenuActivityRecorder _recorder;
 
+  /// Grant-aware upstream read (`GET` inner-joins `MenuStaffGrants`).
   Future<List<MenuStaffMember>> fetchStaff(int menuId) async {
     try {
       final response = await _client.get<dynamic>(
@@ -82,96 +103,29 @@ class StaffRepository {
     }
   }
 
-  Future<MenuStaffMember> createStaff(
-    int menuId, {
-    required Map<String, dynamic> body,
-  }) async {
-    try {
-      final response = await _client.post<Map<String, dynamic>>(
-        '/owner/menus/$menuId/staff',
-        data: body,
-      );
-      final staff = response.data?['staff'];
-      if (staff is Map) {
-        final member = MenuStaffMember.fromJson(Map<String, dynamic>.from(staff));
-        await _recorder.record(
-          menuId: menuId,
-          actionKind: MenuActivityActionKind.created,
-          entityType: MenuActivityEntityType.staff,
-          entityId: '${member.id}',
-          entityName: member.name,
-        );
-        return member;
-      }
-      throw Exception('Invalid create staff response');
-    } on DioException catch (e) {
-      _client.throwApi(e, fallback: 'Failed to create staff member');
-    }
-  }
-
-  Future<void> updateStaff(
-    int menuId,
-    int staffId, {
-    required Map<String, dynamic> body,
-  }) async {
-    try {
-      await _client.put<Map<String, dynamic>>(
-        '/owner/menus/$menuId/staff/$staffId',
-        data: body,
-      );
-      await _recorder.record(
-        menuId: menuId,
-        actionKind: MenuActivityActionKind.updated,
-        entityType: MenuActivityEntityType.staff,
-        entityId: '$staffId',
-        entityName: body['name']?.toString(),
-      );
-    } on DioException catch (e) {
-      _client.throwApi(e, fallback: 'Failed to update staff member');
-    }
-  }
-
-  Future<void> deleteStaff(
-    int menuId,
-    int staffId, {
-    String? entityName,
-  }) async {
-    try {
-      await _client.delete<Map<String, dynamic>>(
-        '/owner/menus/$menuId/staff/$staffId',
-      );
-      await _recorder.record(
-        menuId: menuId,
-        actionKind: MenuActivityActionKind.deleted,
-        entityType: MenuActivityEntityType.staff,
-        entityId: '$staffId',
-        entityName: entityName,
-      );
-    } on DioException catch (e) {
-      _client.throwApi(e, fallback: 'Failed to delete staff member');
-    }
-  }
 }
 
 final staffRepositoryProvider = Provider<StaffRepository>((ref) {
-  return StaffRepository(
-    ref.watch(apiClientProvider),
-    ref.watch(menuActivityRecorderProvider),
-  );
+  return StaffRepository(ref.watch(apiClientProvider));
 });
 
-/// Mirrors web `buildStaffPayload`.
+/// Mirrors the account staff payload: roleId-based RBAC plus the full grant
+/// set. `menuIds` is always sent because upstream replaces grants wholesale —
+/// a partial list silently revokes the menus it omits.
 Map<String, dynamic> buildStaffPayload({
   required String name,
   required bool isActive,
-  required String role,
+  required int? roleId,
+  required Iterable<int> menuIds,
   String? email,
   String? password,
 }) {
+  final grants = menuIds.where((id) => id > 0).toSet().toList()..sort();
   final payload = <String, dynamic>{
     'name': name.trim(),
     'isActive': isActive,
-    'role': normalizeStaffRole(role),
+    'menuIds': grants,
+    'roleId': ?roleId,
   };
   final mail = email?.trim() ?? '';
   if (mail.isNotEmpty) payload['email'] = mail;

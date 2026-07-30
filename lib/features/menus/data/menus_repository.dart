@@ -54,7 +54,14 @@ class MenusRepository {
     }
   }
 
-  void invalidateMenuDetailCache(int menuId) => _invalidateMenuDetailCache(menuId);
+  void invalidateMenuDetailCache(int menuId) =>
+      _invalidateMenuDetailCache(menuId);
+
+  /// Clears all in-memory menu detail cache (call on logout / account switch).
+  void clearAllCaches() {
+    _cachedMenuDetail = null;
+    _cachedMenuDetailId = null;
+  }
 
   void _invalidateMenuDetailCache(int menuId) {
     if (_cachedMenuDetailId == menuId) {
@@ -99,7 +106,10 @@ class MenusRepository {
 
   Future<void> updateMenu(int menuId, Map<String, dynamic> body) async {
     try {
-      await _client.put<Map<String, dynamic>>('/owner/menus/$menuId', data: body);
+      await _client.put<Map<String, dynamic>>(
+        '/owner/menus/$menuId',
+        data: body,
+      );
       _invalidateMenuDetailCache(menuId);
       await _recordMenuFieldUpdates(menuId, body);
     } on DioException catch (e) {
@@ -122,6 +132,7 @@ class MenusRepository {
       'phone',
       'address',
       'addressAr',
+      'addressEn',
       'socialFacebook',
       'socialInstagram',
       'socialTwitter',
@@ -132,10 +143,20 @@ class MenusRepository {
     const settingsKeys = {
       'currency',
       'isActive',
+      'chatbotEnabled',
       'slug',
       'name',
       'nameAr',
       'nameEn',
+      'descriptionAr',
+      'descriptionEn',
+      'wifiEnabled',
+      'wifiName',
+      'wifiPassword',
+      'taxEnabled',
+      'taxPercent',
+      'serviceEnabled',
+      'servicePercent',
     };
 
     if (body.keys.any(themeKeys.contains)) {
@@ -185,6 +206,68 @@ class MenusRepository {
       );
     } on DioException catch (e) {
       _client.throwApi(e, fallback: 'Failed to delete menu');
+    }
+  }
+
+  /// POST `/owner/menus/:menuId/copy` — web `copyMenu` (Settings > Copy menu).
+  Future<int?> copyMenu(
+    int sourceMenuId, {
+    required String nameAr,
+    required String nameEn,
+    required String slug,
+    bool copyProducts = false,
+    bool copySettings = true,
+    bool copyDesign = true,
+    bool copyMedia = true,
+    bool copyAddress = true,
+  }) async {
+    try {
+      final response = await _client.post<Map<String, dynamic>>(
+        '/owner/menus/$sourceMenuId/copy',
+        data: {
+          'nameAr': nameAr,
+          'nameEn': nameEn,
+          'slug': slug,
+          'copyProducts': copyProducts,
+          'copySettings': copySettings,
+          'copyDesign': copyDesign,
+          'copyMedia': copyMedia,
+          'copyAddress': copyAddress,
+        },
+      );
+      final data = response.data ?? {};
+      final newMenuId = (data['menuId'] as num?)?.toInt();
+      if (newMenuId != null && newMenuId > 0) {
+        await _recorder.record(
+          menuId: newMenuId,
+          actionKind: MenuActivityActionKind.created,
+          entityType: MenuActivityEntityType.menu,
+          entityId: '$newMenuId',
+          entityName: nameEn.isNotEmpty ? nameEn : nameAr,
+        );
+      }
+      return newMenuId;
+    } on DioException catch (e) {
+      _client.throwApi(e, fallback: 'Failed to copy menu');
+    }
+  }
+
+  /// POST `/owner/menus/:menuId/items/reorder` — web display-order drag & drop.
+  Future<void> reorderItems(
+    int menuId,
+    List<({int id, int sortOrder})> items,
+  ) async {
+    try {
+      await _client.post<Map<String, dynamic>>(
+        '/owner/menus/$menuId/items/reorder',
+        data: {
+          'items': items
+              .map((e) => {'id': e.id, 'sortOrder': e.sortOrder})
+              .toList(),
+        },
+      );
+    } on DioException catch (e) {
+      _client.throwApi(e, fallback: 'Failed to update display order');
     }
   }
 

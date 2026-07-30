@@ -13,6 +13,17 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+
+val googleMapsAndroidApiKey =
+    System.getenv("GOOGLE_MAPS_ANDROID_API_KEY")
+        ?: localProperties.getProperty("GOOGLE_MAPS_ANDROID_API_KEY")
+        ?: ""
+
 android {
     namespace = "com.ensmenu.ens_owner_app"
     compileSdk = flutter.compileSdkVersion
@@ -30,6 +41,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["GOOGLE_MAPS_ANDROID_API_KEY"] = googleMapsAndroidApiKey
     }
 
     signingConfigs {
@@ -70,7 +82,7 @@ tasks.configureEach {
 
 kotlin {
     compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 

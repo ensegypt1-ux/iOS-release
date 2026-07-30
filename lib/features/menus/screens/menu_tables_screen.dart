@@ -1,23 +1,28 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/l10n/app_strings.dart';
+import '../../../core/network/api_error_utils.dart';
 import '../../../core/network/owner_api_client.dart';
 import '../../../core/subscription/subscription_gate.dart';
 import '../../../core/utils/live_form_validation.dart';
+import '../../../core/utils/mutation_payload.dart';
 import '../../../core/utils/public_menu_url.dart';
-import '../../../core/utils/qr_image_export.dart';
+import '../../../core/utils/qr_center_logo.dart';
+import '../../../core/utils/qr_download.dart';
+import '../../../core/utils/styled_qr.dart';
 import '../../../features/auth/providers/auth_providers.dart';
 import '../../../shared/widgets/catalog_responsive.dart';
+import '../../../shared/widgets/dashboard/catalog_list_cards.dart'
+    show CatalogStatusPill;
 import '../../../shared/widgets/dashboard/catalog_page_ui.dart';
-import '../../../shared/widgets/dashboard/pro_upgrade_dialog.dart' show navigateToProSubscription;
-import '../../../shared/widgets/mobile_floating_add_button.dart' show AppBarAddAction;
+import '../../../shared/widgets/dashboard/pro_upgrade_dialog.dart'
+    show navigateToProSubscription;
+import '../../../shared/widgets/mobile_floating_add_button.dart'
+    show AppBarAddAction;
+import '../../../shared/widgets/ensmenu_notification.dart';
 import '../../../shared/widgets/owner_tab_scaffold.dart';
 import '../../../theme/app_theme.dart';
 import '../data/tables_repository.dart';
@@ -36,12 +41,24 @@ class MenuTablesScreen extends ConsumerStatefulWidget {
 
 class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
   List<MenuTable> _tables = [];
-  String? _menuSlug;
+  PublicMenuUrls _menuUrls = const PublicMenuUrls(
+    resolvedSlug: '',
+    linkUrl: '',
+    linkDisplayUrl: '',
+    qrUrl: '',
+  );
+  String? _menuLogo;
   bool _loading = true;
   String? _error;
   int _page = 1;
 
-  bool get _isProLocked => isProFeatureLocked(
+  /// Set when the API answers 403 `PRO_REQUIRED`/`PLAN_CAPABILITY_REQUIRED`,
+  /// so a stale local capability still ends up on the locked screen.
+  bool _capabilityDenied = false;
+
+  bool get _isLocked =>
+      _capabilityDenied ||
+      isProFeatureLocked(
         ref.read(authControllerProvider).user?.subscription,
         ProFeatureKey.tables,
       );
@@ -66,7 +83,7 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
   }
 
   Future<void> _load() async {
-    if (_isProLocked) {
+    if (_isLocked) {
       setState(() => _loading = false);
       return;
     }
@@ -75,22 +92,34 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
       _error = null;
     });
     try {
-      final detail = await ref.read(menusRepositoryProvider).fetchMenuDetail(widget.menuId);
-      final tables = await ref.read(tablesRepositoryProvider).fetchTables(widget.menuId);
+      final detail = await ref
+          .read(menusRepositoryProvider)
+          .fetchMenuDetail(widget.menuId);
+      final tables = await ref
+          .read(tablesRepositoryProvider)
+          .fetchTables(widget.menuId);
       if (!mounted) return;
       setState(() {
-        _menuSlug = detail.menu.slug;
+        _menuUrls = PublicMenuUrls.forMenu(
+          slug: detail.menu.slug,
+          menuId: detail.menu.id,
+        );
+        _menuLogo = detail.menu.logo;
         _tables = tables;
         _page = 1;
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (isCapabilityDeniedError(e)) {
+          _capabilityDenied = true;
+          _error = null;
+        } else {
           _error = e.toString();
-        });
-      }
+        }
+      });
     }
   }
 
@@ -105,7 +134,13 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
   }
 
   Future<void> _openTableDetail(MenuTable table) async {
-    final qrUrl = _menuSlug != null ? buildTableQrUrl(_menuSlug!, table.tableNumber) : '';
+    final qrUrl = _menuUrls.tableQrUrl(table.tableNumber);
+    final centerLogo = resolveQrCenterLogoUrl(
+      isFreePlan: isFreePlanUser(
+        ref.read(authControllerProvider).user?.subscription,
+      ),
+      menuLogoPath: _menuLogo,
+    );
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -114,6 +149,8 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
       builder: (_) => _TableDetailSheet(
         table: table,
         qrUrl: qrUrl,
+        centerLogoUrl: centerLogo,
+        qrFileName: _menuUrls.tableQrFileName(table.tableNumber),
         onEdit: () {
           Navigator.pop(context);
           _openForm(table);
@@ -138,9 +175,7 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
     if (!deleted) return;
     await _load();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('deleteTableSuccess'))),
-      );
+      EnsmenuNotification.success(context, s.t('deleteTableSuccess'));
     }
   }
 
@@ -153,7 +188,7 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
     final locale = ref.watch(localeProvider);
     final s = AppStrings(locale);
 
-    if (_isProLocked) {
+    if (_isLocked) {
       return _proGate(context, s, locale);
     }
 
@@ -165,6 +200,7 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
       additionalAppBarActions: [
         AppBarAddAction(
           label: s.t('addTable'),
+          secondary: true,
           onPressed: () => _openForm(),
         ),
       ],
@@ -188,10 +224,8 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
               Text(s.t('proFeatureTables'), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: () => navigateToProSubscription(
-                  context,
-                  menuId: widget.menuId,
-                ),
+                onPressed: () =>
+                    navigateToProSubscription(context, menuId: widget.menuId),
                 child: Text(s.t('proUpgradeTitle')),
               ),
             ],
@@ -207,13 +241,16 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
     }
     if (_error != null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: _load, child: Text(s.t('retry'))),
-          ],
+        child: Padding(
+          padding: shellTabContentPadding(context),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!, textAlign: TextAlign.center, softWrap: true),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _load, child: Text(s.t('retry'))),
+            ],
+          ),
         ),
       );
     }
@@ -221,65 +258,42 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
       return ListView(
         padding: shellTabContentPadding(context),
         children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(
-                children: [
-                  Icon(Icons.table_bar_outlined, size: 48, color: AppColors.textSubtle),
-                  const SizedBox(height: 12),
-                  Text(s.t('tablesEmpty'), textAlign: TextAlign.center),
-                ],
-              ),
-            ),
-          ),
+          const SizedBox(height: AppSpacing.lg),
+          _TablesEmptyState(s: s, onAdd: () => _openForm()),
         ],
       );
     }
 
     final pageTables = _pageTables;
+    final hPad = responsiveHorizontalPadding(context);
 
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.xs,
-              AppSpacing.md,
+              hPad,
+              AppSpacing.sm,
+              hPad,
               AppSpacing.sm,
             ),
-            child: Text(
-              '${s.t('totalTablesLabel')}: ${_tables.length}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
+            child: _TablesSummaryCard(
+              label: s.t('totalTablesLabel'),
+              count: _tables.length,
             ),
           ),
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            0,
-            AppSpacing.md,
-            AppSpacing.sm,
-          ),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: AppSpacing.sm,
-              mainAxisSpacing: AppSpacing.sm,
-              childAspectRatio: 2.15,
-            ),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final table = pageTables[index];
-                final qrUrl = _menuSlug != null
-                    ? buildTableQrUrl(_menuSlug!, table.tableNumber)
-                    : '';
-                return _TableCompactCard(
+          padding: EdgeInsets.fromLTRB(hPad, 0, hPad, AppSpacing.sm),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final table = pageTables[index];
+              final qrUrl = _menuUrls.tableQrUrl(table.tableNumber);
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index < pageTables.length - 1 ? AppSpacing.sm : 0,
+                ),
+                child: _TableListCard(
                   table: table,
                   s: s,
                   hasUrl: qrUrl.isNotEmpty,
@@ -289,23 +303,23 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
                       : () async {
                           await Clipboard.setData(ClipboardData(text: qrUrl));
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(s.t('linkCopied'))),
+                          EnsmenuNotification.success(
+                            context,
+                            s.t('linkCopied'),
                           );
                         },
                   onEdit: () => _openForm(table),
-                );
-              },
-              childCount: pageTables.length,
-            ),
+                ),
+              );
+            }, childCount: pageTables.length),
           ),
         ),
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              AppSpacing.md,
+              hPad,
               0,
-              AppSpacing.md,
+              hPad,
               catalogScrollBottomPadding(context),
             ),
             child: CatalogPaginationBar(
@@ -322,8 +336,162 @@ class _MenuTablesScreenState extends ConsumerState<MenuTablesScreen> {
   }
 }
 
-class _TableCompactCard extends StatelessWidget {
-  const _TableCompactCard({
+class _TablesSummaryCard extends StatelessWidget {
+  const _TablesSummaryCard({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.softPurple,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.accentPurple.withValues(alpha: 0.16),
+              ),
+            ),
+            child: const Icon(
+              Icons.table_bar_outlined,
+              size: 20,
+              color: AppColors.accentPurple,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  softWrap: true,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$count',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TablesEmptyState extends StatelessWidget {
+  const _TablesEmptyState({required this.s, required this.onAdd});
+
+  final AppStrings s;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.softPurple,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(
+              Icons.table_bar_outlined,
+              size: 28,
+              color: AppColors.accentPurple,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            s.t('tablesEmpty'),
+            textAlign: TextAlign.center,
+            softWrap: true,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            s.t('tablesEmptyHint'),
+            textAlign: TextAlign.center,
+            softWrap: true,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontSize: 13,
+              height: 1.4,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 18),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: OutlinedButton.icon(
+              onPressed: onAdd,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.accentPurple,
+                backgroundColor: AppColors.softPurple.withValues(alpha: 0.45),
+                side: BorderSide(
+                  color: AppColors.accentPurple.withValues(alpha: 0.3),
+                ),
+                minimumSize: const Size(double.infinity, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.button),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: Text(
+                s.t('tablesEmptyCta'),
+                softWrap: true,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TableListCard extends StatelessWidget {
+  const _TableListCard({
     required this.table,
     required this.s,
     required this.hasUrl,
@@ -341,126 +509,94 @@ class _TableCompactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = s.t('tableCardTitle').replaceAll('{number}', table.tableNumber);
+    final title = s
+        .t('tableCardTitle')
+        .replaceAll('{number}', table.tableNumber);
     final active = table.isActive;
 
     return Material(
       color: AppColors.background,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      clipBehavior: Clip.antiAlias,
       child: Ink(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.card),
           border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  child: Row(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.softPurple,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.accentPurple.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  child: Icon(
+                    hasUrl ? Icons.qr_code_2_rounded : Icons.qr_code_rounded,
+                    size: 24,
+                    color: hasUrl
+                        ? AppColors.accentPurple
+                        : AppColors.textSubtle,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.softPurple,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.accentPurple.withValues(alpha: 0.15),
-                          ),
-                        ),
-                        child: Icon(
-                          hasUrl ? Icons.qr_code_2_rounded : Icons.qr_code_rounded,
-                          size: 20,
-                          color: hasUrl ? AppColors.accentPurple : AppColors.textSubtle,
+                      Text(
+                        title,
+                        softWrap: true,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          height: 1.25,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            _TableStatusBadge(
-                              label: active ? s.t('tableActive') : s.t('tableInactive'),
-                              active: active,
-                              compact: true,
-                            ),
-                          ],
-                        ),
+                      const SizedBox(height: 6),
+                      CatalogStatusPill(
+                        label: active
+                            ? s.t('tableActive')
+                            : s.t('tableInactive'),
+                        isActive: active,
                       ),
                     ],
                   ),
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (onCopy != null)
-                    _CompactIconButton(
-                      icon: Icons.link_rounded,
-                      tooltip: s.t('copyMenuLink'),
-                      onTap: onCopy!,
+                const SizedBox(width: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onCopy != null)
+                      _TableCardIconAction(
+                        icon: Icons.link_rounded,
+                        tooltip: s.t('copyMenuLink'),
+                        onPressed: onCopy!,
+                      ),
+                    _TableCardIconAction(
+                      icon: Icons.edit_outlined,
+                      tooltip: s.t('tableManageEdit'),
+                      onPressed: onEdit,
                     ),
-                  _CompactIconButton(
-                    icon: Icons.edit_outlined,
-                    tooltip: s.t('edit'),
-                    onTap: onEdit,
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CompactIconButton extends StatelessWidget {
-  const _CompactIconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            width: 32,
-            height: 28,
-            child: Icon(icon, size: 16, color: AppColors.textSecondary),
           ),
         ),
       ),
@@ -472,12 +608,16 @@ class _TableDetailSheet extends ConsumerStatefulWidget {
   const _TableDetailSheet({
     required this.table,
     required this.qrUrl,
+    required this.centerLogoUrl,
+    required this.qrFileName,
     required this.onEdit,
     required this.onDelete,
   });
 
   final MenuTable table;
   final String qrUrl;
+  final String? centerLogoUrl;
+  final String qrFileName;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -492,9 +632,7 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
     if (widget.qrUrl.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: widget.qrUrl));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(s.t('linkCopied'))),
-    );
+    EnsmenuNotification.success(context, s.t('linkCopied'));
   }
 
   Future<void> _shareLink() async {
@@ -506,26 +644,17 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
     if (widget.qrUrl.isEmpty || _downloading) return;
     setState(() => _downloading = true);
     try {
-      final bytes = await generateQrPngBytes(data: widget.qrUrl);
-      if (bytes == null || !mounted) return;
-
-      final safeNumber = widget.table.tableNumber.replaceAll(RegExp(r'[^\w\-]+'), '_');
-      final fileName = 'table-$safeNumber-qr.png';
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/$fileName');
-      await file.writeAsBytes(bytes);
-
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path, mimeType: 'image/png', name: fileName)],
-          text: widget.qrUrl,
-        ),
+      final file = await writeQrPngFile(
+        data: widget.qrUrl,
+        fileName: widget.qrFileName,
+        centerLogoUrl: widget.centerLogoUrl,
       );
+      if (file == null || !mounted) return;
+
+      await shareQrPngFile(file, text: widget.qrUrl);
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.t('qrDownloaded'))),
-      );
+      EnsmenuNotification.success(context, s.t('qrDownloaded'));
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
@@ -538,7 +667,9 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
     final qrUrl = widget.qrUrl;
     final hasUrl = qrUrl.isNotEmpty;
     final active = table.isActive;
-    final title = s.t('tableCardTitle').replaceAll('{number}', table.tableNumber);
+    final title = s
+        .t('tableCardTitle')
+        .replaceAll('{number}', table.tableNumber);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
 
     return Padding(
@@ -560,17 +691,21 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
             ),
             const SizedBox(height: 16),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
                     title,
+                    softWrap: true,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
                       color: AppColors.textPrimary,
+                      height: 1.25,
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 _TableStatusBadge(
                   label: active ? s.t('tableActive') : s.t('tableInactive'),
                   active: active,
@@ -589,11 +724,10 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: QrImageView(
+                  child: StyledQrView(
                     data: qrUrl,
                     size: 108,
-                    padding: EdgeInsets.zero,
-                    gapless: true,
+                    centerLogoUrl: widget.centerLogoUrl,
                   ),
                 ),
               ),
@@ -609,7 +743,10 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
                 child: Text(
                   s.t('tableNoMenuUrl'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             const SizedBox(height: 20),
@@ -673,16 +810,42 @@ class _TableDetailSheetState extends ConsumerState<_TableDetailSheet> {
   }
 }
 
-class _TableStatusBadge extends StatelessWidget {
-  const _TableStatusBadge({
-    required this.label,
-    required this.active,
-    this.compact = false,
+class _TableCardIconAction extends StatelessWidget {
+  const _TableCardIconAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
   });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 18, color: AppColors.textSecondary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TableStatusBadge extends StatelessWidget {
+  const _TableStatusBadge({required this.label, required this.active});
 
   final String label;
   final bool active;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -692,10 +855,7 @@ class _TableStatusBadge extends StatelessWidget {
     final fg = active ? AppColors.success : const Color(0xFFB45309);
 
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 6 : 8,
-        vertical: compact ? 2 : 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
@@ -703,12 +863,12 @@ class _TableStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.circle, size: compact ? 5 : 6, color: fg),
-          SizedBox(width: compact ? 3 : 4),
+          Icon(Icons.circle, size: 6, color: fg),
+          const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
-              fontSize: compact ? 9 : 10,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
               color: fg,
             ),
@@ -759,7 +919,8 @@ class _TableIconAction extends StatelessWidget {
                     : AppColors.border,
               ),
             ),
-            child: child ??
+            child:
+                child ??
                 Icon(
                   icon,
                   size: 20,
@@ -787,12 +948,21 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
   late final TextEditingController _number;
   late bool _isActive;
   bool _saving = false;
+  Map<String, dynamic>? _originalPayload;
 
   @override
   void initState() {
     super.initState();
     _number = TextEditingController(text: widget.table?.tableNumber ?? '');
     _isActive = widget.table?.isActive ?? true;
+    if (widget.table != null) {
+      _originalPayload = {
+        'tableNumber': sanitizeTableNumberInput(
+          widget.table!.tableNumber,
+        ).trim(),
+        'isActive': widget.table!.isActive,
+      };
+    }
     attachLiveFormListeners([_number], _onFormChanged);
   }
 
@@ -818,6 +988,7 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
 
   Future<void> _save() async {
     final s = AppStrings(ref.read(localeProvider));
+    if (_saving) return;
     if (!_canSubmit(s)) {
       _formKey.currentState?.validate();
       return;
@@ -828,15 +999,28 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
       final num = sanitizeTableNumberInput(_number.text).trim();
       final repo = ref.read(tablesRepositoryProvider);
       if (widget.table != null) {
-        await repo.updateTable(widget.menuId, widget.table!.id,
-            tableNumber: num, isActive: _isActive);
+        final payload = {'tableNumber': num, 'isActive': _isActive};
+        if (mutationPayloadEquals(payload, _originalPayload)) {
+          if (mounted) Navigator.pop(context, true);
+          return;
+        }
+        await repo.updateTable(
+          widget.menuId,
+          widget.table!.id,
+          tableNumber: num,
+          isActive: _isActive,
+        );
       } else {
-        await repo.createTable(widget.menuId, tableNumber: num, isActive: _isActive);
+        await repo.createTable(
+          widget.menuId,
+          tableNumber: num,
+          isActive: _isActive,
+        );
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        EnsmenuNotification.error(context, e.toString());
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -857,9 +1041,7 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
     );
     if (!deleted || !mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(s.t('deleteTableSuccess'))),
-    );
+    EnsmenuNotification.success(context, s.t('deleteTableSuccess'));
     Navigator.pop(context, true);
   }
 
@@ -873,60 +1055,73 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
       child: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.table != null ? s.t('editTableTitle') : s.t('addTable'),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _number,
-              decoration: InputDecoration(labelText: s.t('tableNumberLabel')),
-              onChanged: (v) {
-                final sanitized = sanitizeTableNumberInput(v);
-                if (sanitized != v) {
-                  _number.value = TextEditingValue(
-                    text: sanitized,
-                    selection: TextSelection.collapsed(offset: sanitized.length),
-                  );
-                }
-              },
-              validator: (v) => validateTableNumber(v, requiredMsg: s.t('tableNumberInvalid')),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(s.t('tableActive')),
-              value: _isActive,
-              onChanged: (v) => setState(() => _isActive = v),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: canSubmit ? _save : null,
-              child: _saving
-                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(s.t('saveChanges')),
-            ),
-            if (widget.table != null) ...[
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.table != null ? s.t('editTableTitle') : s.t('addTable'),
+                softWrap: true,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: 12),
-              TextButton.icon(
-                onPressed: _saving ? null : _delete,
-                icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
-                label: Text(
-                  s.t('deleteTableButton'),
-                  style: const TextStyle(
-                    color: AppColors.error,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+              TextFormField(
+                controller: _number,
+                decoration: InputDecoration(labelText: s.t('tableNumberLabel')),
+                onChanged: (v) {
+                  final sanitized = sanitizeTableNumberInput(v);
+                  if (sanitized != v) {
+                    _number.value = TextEditingValue(
+                      text: sanitized,
+                      selection: TextSelection.collapsed(
+                        offset: sanitized.length,
+                      ),
+                    );
+                  }
+                },
+                validator: (v) => validateTableNumber(
+                  v,
+                  requiredMsg: s.t('tableNumberInvalid'),
                 ),
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.t('tableActive'), softWrap: true),
+                value: _isActive,
+                onChanged: (v) => setState(() => _isActive = v),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: canSubmit ? _save : null,
+                child: _saving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(s.t('saveChanges'), softWrap: true),
+              ),
+              if (widget.table != null) ...[
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: _saving ? null : _delete,
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: AppColors.error,
+                  ),
+                  label: Text(
+                    s.t('deleteTableButton'),
+                    softWrap: true,
+                    style: const TextStyle(color: AppColors.error),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

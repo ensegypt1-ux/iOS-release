@@ -50,12 +50,10 @@ class ImportAnalyzeFailure {
       'IMPORT_TIMEOUT' || 'timeout' => t('importErrorTimeoutHelp'),
       'IMPORT_INVALID_RESPONSE' ||
       'invalid_response' ||
-      'empty_result' =>
-        t('importErrorHelp'),
+      'empty_result' => t('importErrorHelp'),
       'IMPORT_WEBHOOK_FAILED' ||
       'IMPORT_ANALYZE_FAILED' ||
-      'network' =>
-        t('importErrorConnectionHelp'),
+      'network' => t('importErrorConnectionHelp'),
       _ => null,
     };
   }
