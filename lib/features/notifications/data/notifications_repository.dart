@@ -49,7 +49,7 @@ class NotificationsRepository {
 
   Future<void> markAllRead() async {
     try {
-      await _client.patch<dynamic>('$_basePath/read-all');
+      await _client.post<dynamic>('$_basePath/read-all');
     } on DioException catch (e) {
       _client.throwApi(e, fallback: 'Failed to update notifications');
     }

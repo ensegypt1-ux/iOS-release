@@ -14,7 +14,11 @@ class AppVersionInfo {
   final List<String> releaseNotes;
 
   factory AppVersionInfo.fromJson(Map<String, dynamic> json) {
-    final notesRaw = json['releaseNotes'];
+    final raw = json['version'] is Map<String, dynamic>
+        ? json['version'] as Map<String, dynamic>
+        : (json['data'] is Map<String, dynamic> ? json['data'] as Map<String, dynamic> : json);
+
+    final notesRaw = raw['releaseNotes'] ?? raw['releaseNotes_en'] ?? raw['releaseNotes_ar'];
     final notes = <String>[];
     if (notesRaw is List) {
       for (final item in notesRaw) {
@@ -22,19 +26,19 @@ class AppVersionInfo {
           notes.add(item.trim());
         }
       }
+    } else if (notesRaw is String && notesRaw.trim().isNotEmpty) {
+      notes.add(notesRaw.trim());
     }
 
+    final latest = (raw['latestVersion'] as String?)?.trim();
+    final minVer = (raw['minimumVersion'] as String?)?.trim() ?? latest ?? '1.0.0';
+
     return AppVersionInfo(
-      latestVersion: (json['latestVersion'] as String?)?.trim().isNotEmpty == true
-          ? (json['latestVersion'] as String).trim()
-          : '1.0.0',
-      minimumVersion:
-          (json['minimumVersion'] as String?)?.trim().isNotEmpty == true
-          ? (json['minimumVersion'] as String).trim()
-          : '1.0.0',
-      forceUpdate: json['forceUpdate'] == true,
-      storeUrl: (json['storeUrl'] as String?)?.trim().isNotEmpty == true
-          ? (json['storeUrl'] as String).trim()
+      latestVersion: latest != null && latest.isNotEmpty ? latest : '1.0.0',
+      minimumVersion: minVer.isNotEmpty ? minVer : '1.0.0',
+      forceUpdate: raw['forceUpdate'] == true,
+      storeUrl: (raw['storeUrl'] ?? raw['downloadUrl'] as String?)?.trim().isNotEmpty == true
+          ? (raw['storeUrl'] ?? raw['downloadUrl'] as String).trim()
           : 'https://play.google.com/store/apps/details?id=com.ensmenu.ens_owner_app',
       releaseNotes: notes,
     );

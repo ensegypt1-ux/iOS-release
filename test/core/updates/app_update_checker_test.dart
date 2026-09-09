@@ -163,7 +163,7 @@ void main() {
             minimumVersion: '1.0.0',
             forceUpdate: true,
             storeUrl: 'https://example.com',
-            releaseNotes: const [],
+            releaseNotes: [],
           ),
         ),
         AppUpdateKind.force,

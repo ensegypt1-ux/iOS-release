@@ -78,7 +78,7 @@ void main() {
       final client = OwnerApiClient(
         tokenStorage: tokenStorage,
         localeStorage: localeStorage,
-        onTokensUpdated: (_, __) async {},
+        onTokensUpdated: (_, _) async {},
         onLogout: ({bool sessionExpired = false}) async {},
         dio: dio,
       );
@@ -170,7 +170,7 @@ void main() {
       final client = OwnerApiClient(
         tokenStorage: tokenStorage,
         localeStorage: localeStorage,
-        onTokensUpdated: (_, __) async {},
+        onTokensUpdated: (_, _) async {},
         onLogout: ({bool sessionExpired = false}) async {},
         dio: dio,
       );

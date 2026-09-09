@@ -9,7 +9,7 @@ class AppVersionRepository {
 
   final OwnerApiClient _client;
 
-  static const _path = '/mobile/v1/app/version';
+  static const _path = '/api/public/app-version/latest';
   static const _timeout = Duration(seconds: 8);
 
   Future<AppVersionInfo> fetch() async {

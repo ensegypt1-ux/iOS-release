@@ -696,7 +696,7 @@ class _DeliveryOrderCard extends StatelessWidget {
         entry.customerName!.trim(),
       if (entry.customerPhone?.trim().isNotEmpty == true)
         entry.customerPhone!.trim(),
-      if (zoneLabel != null) zoneLabel,
+      ?zoneLabel,
     ];
 
     return Material(
