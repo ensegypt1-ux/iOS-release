@@ -1,16 +1,15 @@
 import 'package:flutter/foundation.dart';
 
-/// Production API — mobile gateway (`mobapi.ensbot.net`), no `/api` prefix.
-/// Gateway routes: `/owner/auth/...`, `/owner/menus/...`, etc.
-/// Do not use `https://mobapi.ensbot.net/api` — that returns 404 Not Found.
+/// Production API — direct backend (`ensapi.ensbot.net`).
+/// Routes are mounted under `/api/...`.
 const String kApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'https://mobapi.ensbot.net',
+  defaultValue: 'https://ensapi.ensbot.net',
 );
 
-/// EasyKash browser return URL (gateway → Express `/payment/redirect`).
+/// EasyKash browser return URL (Express `/api/payment/redirect`).
 String get kMobilePaymentRedirectUrl =>
-    '${kApiBaseUrl.replaceAll(RegExp(r'/+$'), '')}/owner/payment/redirect';
+    '${kApiBaseUrl.replaceAll(RegExp(r'/+$'), '')}/api/payment/redirect';
 
 /// Public host for uploaded images (must match gateway ASSET_PUBLIC_BASE_URL).
 const String kAssetPublicBaseUrl = String.fromEnvironment(

@@ -45,7 +45,11 @@ bool _matchesApiKeyFailure(String value) {
 bool _isExactAccessTokenExpiredText(String value) {
   final lower = value.toLowerCase().trim();
   if (_matchesApiKeyFailure(lower)) return false;
-  if (lower == _tokenExpiredEn || lower == 'jwt expired') return true;
+  if (lower == _tokenExpiredEn ||
+      lower == 'jwt expired' ||
+      lower == 'access token expired') {
+    return true;
+  }
   if (value.trim() == _tokenExpiredAr) return true;
   return false;
 }
@@ -54,7 +58,9 @@ bool _isExactAccessTokenExpiredText(String value) {
 bool _codeIndicatesAccessTokenExpired(String? code) {
   if (code == null || code.isEmpty) return false;
   final value = code.toLowerCase().trim();
-  return value == 'token_expired' || value == 'jwt_expired';
+  return value == 'token_expired' ||
+      value == 'jwt_expired' ||
+      value == 'access_token_expired';
 }
 
 /// Gateway rejected the access token for non-expiry reasons (do not refresh).

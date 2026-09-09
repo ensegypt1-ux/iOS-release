@@ -66,15 +66,22 @@ class OwnerApiClient {
   }
 
   /// Paths where a 401/403 must not trigger refresh/logout flows.
-  /// Push device register/unregister lives under `/owner/notifications/`.
   static bool isAuxiliaryApiPath(String path) {
-    return path.contains('/owner/notifications/');
+    return path.contains('/owner/notifications/') ||
+        path.contains('/notifications/') ||
+        path.contains('/user/fcm-token') ||
+        path.contains('/user/notifications');
   }
 
   Future<void> _onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    // Normalize legacy /owner/* paths to direct backend /api/*
+    if (options.path.startsWith('/owner/')) {
+      options.path = options.path.replaceFirst('/owner/', '/api/');
+    }
+
     final locale = await _localeStorage.readLocale();
     options.headers['Accept-Language'] = locale;
 
@@ -99,7 +106,9 @@ class OwnerApiClient {
       return;
     }
 
-    final isRefreshPath = requestOptions.path.contains('/owner/auth/refresh');
+    final isRefreshPath = requestOptions.path.contains('/owner/auth/refresh') ||
+        requestOptions.path.contains('/api/auth/refresh') ||
+        requestOptions.path.endsWith('/auth/refresh');
     final alreadyRetried = requestOptions.extra['retried'] == true;
     final body = err.response?.data;
     final accessExpired = isAccessTokenExpiredDio(err);
@@ -194,7 +203,7 @@ class OwnerApiClient {
 
     final locale = await _localeStorage.readLocale();
     final response = await _dio.post<Map<String, dynamic>>(
-      '/owner/auth/refresh',
+      '/api/auth/refresh',
       data: {'refreshToken': refreshToken},
       options: Options(
         extra: const {'skipAuth': true},
