@@ -103,33 +103,25 @@ Client code is prepared (`sign_in_with_apple`, `AppleAuthService`, `POST /owner/
 
 **Server responsibilities:** verify Apple identity token (audience = iOS bundle / Services ID), find-or-create user (password `NULL` + SocialAccounts provider `apple`), issue owner tokens.
 
-## 9. Google-only account deletion — backend contract change required
+## 9. Google-only account deletion
 
-Client UI no longer forces a password for Google sessions. On confirm it re-authenticates with Google and sends:
+Client UI does not force a password for Google sessions. On confirm it re-authenticates with Google and sends:
 
 ```json
-DELETE /owner/user/account
+DELETE /api/user/account
 {
   "provider": "google",
   "token": "<Google ID token>"
 }
 ```
 
-Password accounts still send `{ "password": "..." }`.
+Password accounts send `{ "password": "..." }`.
 
-**Current blockers (do not change from this app repo):**
-
-- Gateway `DeleteAccountDto` requires `password` (`ensmenu-mobile-gateway`).
-- Express `deleteAccount` always `bcrypt.compare`s `Users.password` (`ens-new-menu-back-main`). Google-created users store `password = NULL`.
-
-**Required backend/gateway change:**
-
-1. Gateway: allow either `password` **or** (`provider: "google"` + `token`).
-2. Express: if `provider === "google"`, verify Google ID token, confirm it matches the authenticated user's linked SocialAccounts row (or email), then delete; skip password check when `Users.password` is NULL / social-only.
-
-Until that ships, Google deletion from the app will fail at the API (session tokens are **not** cleared on failure).
+The backend `ens-new-menu-back` verifies Google ID token via `GoogleOAuthService.verifyGoogleToken`, confirms it matches the user's account, and deletes the account safely.
 
 ## 10. TestFlight archive and upload
+
+Minimum iOS is **15.0** (`IPHONEOS_DEPLOYMENT_TARGET`). Firebase iOS packages require it. Do not copy Windows `ios/Flutter/Generated.xcconfig`, `flutter_export_environment.sh`, or `ios/Flutter/ephemeral/` onto the Mac — `flutter pub get` regenerates them.
 
 On a Mac with Flutter + Xcode:
 
@@ -137,9 +129,9 @@ On a Mac with Flutter + Xcode:
 cd Mobile-app
 flutter pub get
 flutter build ipa --release \
-  --dart-define=API_BASE_URL=https://mobapi.ensbot.net \
-  --dart-define=ASSET_PUBLIC_BASE_URL=https://ensapi.ensbot.net \
-  --dart-define=SOCKET_BASE_URL=https://ensapi.ensbot.net \
+  --dart-define=API_BASE_URL=https://api.ensmenu.com \
+  --dart-define=ASSET_PUBLIC_BASE_URL=https://api.ensmenu.com \
+  --dart-define=SOCKET_BASE_URL=https://api.ensmenu.com \
   --dart-define=GOOGLE_WEB_CLIENT_ID=<web-client-id>.apps.googleusercontent.com \
   --dart-define=GOOGLE_IOS_CLIENT_ID=<ios-client-id>.apps.googleusercontent.com \
   --dart-define=GOOGLE_MAPS_IOS_API_KEY=<maps-sdk-ios-key>
@@ -155,4 +147,4 @@ Checklist before archive:
 - [ ] Google iOS OAuth + xcconfig / dart-defines filled
 - [ ] Maps iOS key set
 - [ ] Push capability active
-- [ ] Version/build numbers as intended (`pubspec.yaml`; do not bump casually)
+- [ ] Version/build is `1.0.7+7` in `pubspec.yaml` (App Store version 1.0.7, build 7). Do not reuse a build number already accepted by App Store Connect.

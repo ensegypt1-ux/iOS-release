@@ -1,6 +1,6 @@
 import '../../config/env.dart';
 
-const _remoteUploadHost = 'https://ensapi.ensbot.net';
+const _remoteUploadHost = 'https://api.ensmenu.com';
 const _localHosts = {'localhost', '127.0.0.1', '10.0.2.2'};
 
 /// Host used to serve /uploads/* images in the mobile app.

@@ -118,14 +118,14 @@ class OwnerApiClient {
     // After one post-refresh retry: never refresh again for this request cycle.
     if (alreadyRetried) {
       if (authInvalid || authMisconfigured) {
-        // New access token rejected by gateway — surface config/auth error.
+        // New access token rejected by backend — surface config/auth error.
         // Do not treat as session expiry and do not start another refresh.
         handler.next(err);
         return;
       }
       if (accessExpired) {
         // Still looks expired after a successful refresh + retry — stop.
-        // Do not clear the session (may be a transient gateway issue).
+        // Do not clear the session (may be a transient backend issue).
         handler.next(err);
         return;
       }

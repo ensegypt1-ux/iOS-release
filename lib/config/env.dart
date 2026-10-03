@@ -1,29 +1,27 @@
 import 'package:flutter/foundation.dart';
 
-/// Production API — direct backend (`ensapi.ensbot.net`).
+/// Production API — direct backend (`api.ensmenu.com`).
 /// Routes are mounted under `/api/...`.
 const String kApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'https://ensapi.ensbot.net',
+  defaultValue: 'https://api.ensmenu.com',
 );
 
 /// EasyKash browser return URL (Express `/api/payment/redirect`).
 String get kMobilePaymentRedirectUrl =>
     '${kApiBaseUrl.replaceAll(RegExp(r'/+$'), '')}/api/payment/redirect';
 
-/// Public host for uploaded images (must match gateway ASSET_PUBLIC_BASE_URL).
+/// Public host for uploaded images (must match backend asset host).
 const String kAssetPublicBaseUrl = String.fromEnvironment(
   'ASSET_PUBLIC_BASE_URL',
-  defaultValue: 'https://ensapi.ensbot.net',
+  defaultValue: 'https://api.ensmenu.com',
 );
 
-/// Express Socket.IO server for live order activity. The gateway does not host
-/// Socket.IO, so realtime uses the Express origin directly (same server the web
-/// dashboard subscribes to).
-/// Override: `--dart-define=SOCKET_BASE_URL=https://ensapi.ensbot.net`
+/// Express Socket.IO server for live order activity.
+/// Override: `--dart-define=SOCKET_BASE_URL=https://api.ensmenu.com`
 const String kSocketBaseUrl = String.fromEnvironment(
   'SOCKET_BASE_URL',
-  defaultValue: 'https://ensapi.ensbot.net',
+  defaultValue: 'https://api.ensmenu.com',
 );
 
 /// Public menu subdomain suffix (matches web `NEXT_PUBLIC_MENU_URL` default).
@@ -67,8 +65,8 @@ const String kGoogleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID')
 
 bool get kGoogleSignInEnabled => kGoogleWebClientId.trim().isNotEmpty;
 
-/// Sign in with Apple is client-ready but gated off until the gateway exposes
-/// `POST /owner/auth/apple` and this define is set for production builds.
+/// Sign in with Apple is client-ready but gated off until the backend exposes
+/// `POST /api/auth/apple` and this define is set for production builds.
 const bool kAppleSignInEnabled = bool.fromEnvironment(
   'APPLE_SIGN_IN_ENABLED',
   defaultValue: false,
@@ -101,7 +99,7 @@ bool get kGoogleMapsSdkEnabled {
   }
 }
 
-/// Alias for map UI gates (Maps SDK rendering only — Places use the gateway).
+/// Alias for map UI gates (Maps SDK rendering only — Places use the backend).
 bool get kGoogleMapsEnabled => kGoogleMapsSdkEnabled;
 
 /// Default branch map center (Cairo area) — matches web BranchLocationPicker.

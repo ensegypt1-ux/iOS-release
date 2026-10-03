@@ -7,7 +7,7 @@ Source of truth: `pubspec.yaml` → `version: NAME+BUILD`
 | `NAME` (before `+`) | `versionName` | `1.0.0` |
 | `BUILD` (after `+`) | `versionCode` | `1` |
 
-**Current release target:** `1.0.0+1`
+**Current release target:** `1.0.7+7` (versionName 1.0.7, versionCode / iOS build 7)
 
 ## Before every Play upload
 
@@ -18,8 +18,9 @@ Source of truth: `pubspec.yaml` → `version: NAME+BUILD`
    flutter clean
    flutter pub get
    flutter build appbundle --release \
-     --dart-define=API_BASE_URL=https://mobapi.ensbot.net \
-     --dart-define=ASSET_PUBLIC_BASE_URL=https://ensapi.ensbot.net \
+     --dart-define=API_BASE_URL=https://api.ensmenu.com \
+     --dart-define=ASSET_PUBLIC_BASE_URL=https://api.ensmenu.com \
+     --dart-define=SOCKET_BASE_URL=https://api.ensmenu.com \
      --dart-define=PUBLIC_MENU_HOST_SUFFIX=.ensmenu.com \
      --dart-define=GOOGLE_WEB_CLIENT_ID=904800548270-a6hp1o11rfv9idnm6lb6eo7l68c4eqct.apps.googleusercontent.com \
      --dart-define=RECAPTCHA_ENABLED=true

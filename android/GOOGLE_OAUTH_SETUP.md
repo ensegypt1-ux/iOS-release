@@ -52,8 +52,9 @@ keytool -list -v -keystore android/upload-keystore.jks -alias upload
 flutter clean
 flutter pub get
 flutter build apk --release `
-  --dart-define=API_BASE_URL=https://mobapi.ensbot.net `
-  --dart-define=ASSET_PUBLIC_BASE_URL=https://ensapi.ensbot.net `
+  --dart-define=API_BASE_URL=https://api.ensmenu.com `
+  --dart-define=ASSET_PUBLIC_BASE_URL=https://api.ensmenu.com `
+  --dart-define=SOCKET_BASE_URL=https://api.ensmenu.com `
   --dart-define=PUBLIC_MENU_HOST_SUFFIX=.ensmenu.com `
   --dart-define=GOOGLE_WEB_CLIENT_ID=904800548270-a6hp1o11rfv9idnm6lb6eo7l68c4eqct.apps.googleusercontent.com `
   --dart-define=RECAPTCHA_ENABLED=true
